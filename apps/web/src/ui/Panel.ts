@@ -90,7 +90,11 @@ import { autoLaunchSettings, type LaunchSettings } from '../model/launchSettings
 import { DOWNLOAD_ICON, SECTION_ICONS, TOOL_ICONS, toolButton } from './toolbar.js';
 
 export interface PanelCallbacks {
-  onEngine: (partial: Partial<EngineSpec>) => void;
+  /**
+   * The engine changed. With `reseeding`, the caller rebuilds the exhaust for it straight after
+   * (`onReseed`), so the exhaust is left as it is until then.
+   */
+  onEngine: (partial: Partial<EngineSpec>, reseeding?: boolean) => void;
   /** The selected duct's segments were mutated in place, and copied to the other runners if linked. */
   onPipe: () => void;
   onSelect: (index: number | null) => void;
@@ -666,17 +670,15 @@ export class Panel {
       /**
        * Engine first, then the preset's own pipework, then one rebuild from it.
        *
-       * `onEngine` re-seeds the exhaust itself when the topology changes (or the ports move on an
-       * exhaust that has not been edited), carrying the previous
-       * engine's runner and collector across so an edit survives a change of cylinder count. Loading
-       * the preset's geometry *before* it would let that carry-over overwrite the geometry just loaded,
-       * so going crossplane to flatplane and back would come out with a different exhaust each time. And the
-       * collector is always replaced — emptied if the preset has none — so no preset inherits one.
+       * `onEngine` is told the exhaust follows, so it does not re-seed it itself: that would carry the
+       * previous engine's runner, collector and turbos across, and send the simulation an exhaust with
+       * the wrong turbos only for the preset's to replace it. The collector is always replaced — emptied
+       * if the preset has none — so no preset inherits one.
        */
       // A different engine gets a car fitted to it.
       this.resetLaunch(preset.car ?? null);
       const engine = presetEngine(preset, this.config.engine);
-      this.cb.onEngine({ ...engine, pipeCellSize: cellSizeForRate(engine.pipeCellSize, this.sampleRate) });
+      this.cb.onEngine({ ...engine, pipeCellSize: cellSizeForRate(engine.pipeCellSize, this.sampleRate) }, true);
       this.config.pipe.length = 0;
       this.config.pipe.push(...preset.pipe());
       this.config.collector.length = 0;
