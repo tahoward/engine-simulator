@@ -65,6 +65,8 @@ export class NativeEngine implements EngineHost {
   /** The way the listener's right is, as last given, for a new simulation to start facing it. */
   private listenerRight: [number, number, number] | null = null;
   private opening: Promise<void> | null = null;
+  /** The last command sent, settled once the simulation has taken it (`send`). */
+  private lastSent: Promise<void> = Promise.resolve();
   private readonly decoder = new TextDecoder();
 
   private readonly waveform = new Float32Array(FFT_SIZE);
@@ -241,10 +243,17 @@ export class NativeEngine implements EngineHost {
     return FFT_SIZE / 2;
   }
 
-  private async send(command: Command): Promise<void> {
-    if (!this.info && !this.opening) return;
-    await this.opening;
-    await invoke('audio_command', { command });
+  /**
+   * Send `command` once every command before it has been taken. Each `invoke` is a request of its own,
+   * which Tauri does not keep in order, so two sent together could otherwise arrive the other way round:
+   * a preset's exhaust ahead of the one it replaces, leaving the simulation on the old one's turbos.
+   */
+  private send(command: Command): Promise<void> {
+    if (!this.info && !this.opening) return Promise.resolve();
+    const sent = this.lastSent.then(() => this.opening).then(() => invoke<void>('audio_command', { command }));
+    // One that fails is reported to its caller, and does not hold up the rest.
+    this.lastSent = sent.catch(() => {});
+    return sent;
   }
 
   /** Start the simulation and the stream from the config as it stands, replacing any running. */

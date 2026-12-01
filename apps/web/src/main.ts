@@ -434,10 +434,12 @@ function selectJoint(node: string | null): void {
 viewer.scene.add(editor.group);
 
 const panel = new Panel(panelEl, toolsEl, config, {
-  onEngine: (partial) => {
+  onEngine: (partial, reseeding = false) => {
     Object.assign(config.engine, partial);
     audio.setEngine(partial);
     engineMesh.setSpec(config.engine);
+    // The exhaust is about to be rebuilt for this engine (`onReseed`), and drawn and sent then.
+    if (reseeding) return;
     // Bore and valve changes move the port, so the pipe has to follow it.
     /**
      * A different cylinder count or merge plan makes the drawn routing meaningless, so the graph is
