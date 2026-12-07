@@ -16,6 +16,7 @@
  */
 
 import { type Vec3, distance, exhaustPortOf, sweepEnd, turnBetweenDirs, turnDir } from './geometry.js';
+import { cylinderAngle } from './radial.js';
 import {
   BLOW_OFFS,
   type BlowOff,
@@ -25,6 +26,7 @@ import {
   crankPins,
   cylinderSpacing,
   exhaustLayoutOf,
+  isRadial,
   makeSegment,
   physicalBank,
   physicalBankCount,
@@ -88,7 +90,7 @@ export interface ExhaustDuct {
    * first runner" and "the first pipe after a junction" off a manifold would find a stub and a manifold
    * length.
    */
-  role?: 'runner' | 'stub' | 'manifold' | 'downpipe' | 'collector';
+  role?: 'runner' | 'stub' | 'manifold' | 'downpipe' | 'collector' | 'ring';
   /**
    * Whether the duct's last segment is a bend fitted to what the duct joins, rather than drawn.
    *
@@ -230,7 +232,7 @@ export function turboAt(graph: ExhaustGraph, node: string): TurboMount | undefin
   return graph.turbos?.find((t) => t.node === node);
 }
 
-const ROLES = new Set(['runner', 'stub', 'manifold', 'downpipe', 'collector']);
+const ROLES = new Set(['runner', 'stub', 'manifold', 'downpipe', 'collector', 'ring']);
 
 /**
  * A graph rebuilt from parsed JSON, such as a shared link, or `null` if it has no ducts.
@@ -444,6 +446,8 @@ export function compileLayout(
     return segs;
   };
 
+  if (isRadial(spec) && groups.some((g) => g >= 0)) return compileRing(spec, runnerDia, gathering, collectorAfter);
+
   /** The node each cylinder's runner ends at, filled in per group below. */
   const runnerTo = new Map<number, string>();
   /** A cylinder's runner, where it is not the one given: the stub onto a manifold along the ports. */
@@ -616,6 +620,149 @@ export function compileLayout(
   return { ducts };
 }
 
+/** How far ahead of the front row's exhaust ports a radial's collector ring runs, m: the stub each cylinder feeds it through. */
+export const RING_STUB = 0.1;
+
+/** Where round a radial the collector ring's outlet is, clockwise from the top seen from the rear, deg: at the bottom. */
+export const RING_OUTLET = 180;
+
+/** Which way a radial's tail pipe leaves the collector ring's outlet: down and back under the engine. */
+const RING_TAIL: Vec3 = [0, -0.5, 0.866];
+
+/**
+ * How much of each length of a radial's collector ring, at each end, runs the ring's way round there, as a
+ * share of the length: the rest is straight between, and it bends from one to the other.
+ */
+const RING_BEND = 0.2;
+
+/**
+ * The collector ring round the front of a radial, as `compile_ring` in `crates/engine-sim/src/exhaust_graph.rs`
+ * builds it: each cylinder's stub forward from its port into the ring, and the ring in two halves, each from
+ * the top round its side to the outlet at the bottom, where the halves meet and the tail pipe leaves. Each
+ * half widens as it gathers its cylinders, and each length of it is the chord from one stub to the next.
+ */
+function compileRing(
+  spec: EngineSpec,
+  runnerDia: number,
+  gathering: (n: number) => number,
+  collectorAfter: (dia: number) => PipeSegment[],
+): ExhaustGraph {
+  const n = spec.cylinders;
+  const ports = Array.from({ length: n }, (_, c) => exhaustPortOf(spec, c).position);
+  const ringZ = Math.min(...ports.map((p) => p[2])) - RING_STUB;
+  const radius = Math.hypot(ports[0]![0], ports[0]![1]);
+  const at = (deg: number): Vec3 => {
+    const a = (deg * Math.PI) / 180;
+    return [radius * Math.sin(a), radius * Math.cos(a), ringZ];
+  };
+  const outlet = at(RING_OUTLET);
+  const wrap = (deg: number) => ((deg % 360) + 360) % 360;
+  const round = (c: number) => wrap(cylinderAngle(spec, c) - RING_OUTLET);
+  const halves: [number[], number[]] = [[], []];
+  const atOutlet: number[] = [];
+  for (let c = 0; c < n; c++) {
+    const u = round(c);
+    if (u < 1e-9 || u > 360 - 1e-9) atOutlet.push(c);
+    else halves[u <= 180 ? 0 : 1].push(c);
+  }
+  halves[0].sort((a, b) => round(b) - round(a));
+  halves[1].sort((a, b) => round(a) - round(b));
+
+  const forward: Vec3 = [0, 0, -1];
+  const unit = (a: Vec3, b: Vec3): Vec3 => {
+    const d = distance(a, b);
+    return [(b[0] - a[0]) / d, (b[1] - a[1]) / d, (b[2] - a[2]) / d];
+  };
+  /**
+   * One length of ring from `from` to `to`, its first stretch along `start` and its last along `end`, the
+   * ring's way round at each: so it turns only inside itself, and runs straight through every junction, where
+   * the pipe carrying on from it starts the way it ends. Its first stretch turns onto `start` from `heading`.
+   */
+  const leg = (from: Vec3, heading: Vec3, start: Vec3, to: Vec3, end: Vec3, dIn: number, dOut: number): PipeSegment[] => {
+    const bend = RING_BEND * distance(from, to);
+    const a: Vec3 = [from[0] + bend * start[0], from[1] + bend * start[1], from[2] + bend * start[2]];
+    const b: Vec3 = [to[0] - bend * end[0], to[1] - bend * end[1], to[2] - bend * end[2]];
+    const middle = unit(a, b);
+    const turns = [turnBetweenDirs(heading, start), turnBetweenDirs(start, middle), turnBetweenDirs(middle, end)];
+    return [
+      makeSegment({ kind: 'pipe', length: bend, dIn, dOut: dIn, yaw: turns[0]!.yaw, pitch: turns[0]!.pitch }),
+      makeSegment({ kind: 'pipe', length: distance(a, b), dIn, dOut, yaw: turns[1]!.yaw, pitch: turns[1]!.pitch }),
+      makeSegment({ kind: 'pipe', length: bend, dIn: dOut, dOut, yaw: turns[2]!.yaw, pitch: turns[2]!.pitch }),
+    ];
+  };
+  const runners = new Map<number, ExhaustDuct>();
+  const tail: ExhaustDuct[] = [];
+  const arriving: string[] = [];
+  const stub = (c: number) => makeSegment({ kind: 'pipe', length: ports[c]![2] - ringZ, dIn: runnerDia, dOut: runnerDia });
+
+  halves.forEach((half, side) => {
+    if (half.length === 0) return;
+    // The ring's way round on this half, at `deg` round the engine: down its side towards the outlet.
+    const sense = side === 0 ? -1 : 1;
+    const along = (deg: number): Vec3 => {
+      const a = (deg * Math.PI) / 180;
+      return [sense * Math.cos(a), -sense * Math.sin(a), 0];
+    };
+    const point = (k: number) => (k < half.length ? at(cylinderAngle(spec, half[k]!)) : outlet);
+    const way = (k: number) => (k < half.length ? along(cylinderAngle(spec, half[k]!)) : RING_TAIL);
+    const node = (k: number) => (k >= half.length ? 'merge0' : `merge0-${side}-${k}`);
+    // The first cylinder's runner carries the ring on to the second's stub.
+    const first = half[0]!;
+    runners.set(first, {
+      id: `runner${first}`,
+      segments: [stub(first), ...leg(point(0), forward, way(0), point(1), way(1), gathering(1), gathering(1))],
+      from: { kind: 'valve', cylinder: first },
+      to: { kind: 'node', node: node(1) },
+      role: 'stub',
+    });
+    let carrying = `runner${first}`;
+    for (let k = 1; k < half.length; k++) {
+      const c = half[k]!;
+      runners.set(c, {
+        id: `runner${c}`,
+        segments: [stub(c)],
+        from: { kind: 'valve', cylinder: c },
+        to: { kind: 'node', node: node(k) },
+        role: 'stub',
+      });
+      const id = `ring0-${side}-${k}`;
+      // Widening from the bore it carries on from to the bore for the cylinders it has gathered.
+      tail.push({
+        id,
+        segments: leg(point(k), way(k), way(k), point(k + 1), way(k + 1), gathering(k), gathering(k + 1)),
+        from: { kind: 'node', node: node(k) },
+        to: { kind: 'node', node: node(k + 1) },
+        continues: carrying,
+        role: 'ring',
+      });
+      carrying = id;
+    }
+    arriving.push(carrying);
+  });
+  for (const c of atOutlet) {
+    runners.set(c, {
+      id: `runner${c}`,
+      segments: [stub(c)],
+      from: { kind: 'valve', cylinder: c },
+      to: { kind: 'node', node: 'merge0' },
+      role: 'stub',
+    });
+    arriving.push(`runner${c}`);
+  }
+  // Both halves end along the tail pipe, so it carries straight on from them.
+  const into = arriving[0] ?? '';
+  tail.push({
+    id: 'collector0',
+    segments: collectorAfter(gathering(n)),
+    from: { kind: 'node', node: 'merge0' },
+    to: { kind: 'mouth' },
+    ...(into ? { continues: into } : {}),
+    role: 'collector',
+  });
+  const ducts = Array.from({ length: n }, (_, c) => runners.get(c)).filter((d): d is ExhaustDuct => !!d);
+  return { ducts: [...ducts, ...tail] };
+}
+
 /**
  * The exhaust `spec` asks for: equal-length headers into one merge per collector where it has
  * `exhaustHeaders` and something to merge, and a manifold along the ports otherwise.
@@ -752,7 +899,8 @@ function shortened(segments: PipeSegment[], length: number): PipeSegment[] {
  * as "the runner" would make the next exhaust out of 10 cm pipes. `undefined` means keep what there was.
  */
 export function carriedGeometry(graph: ExhaustGraph): { pipe?: PipeSegment[]; collector?: PipeSegment[] } {
-  const generated = (d: ExhaustDuct) => d.role === 'stub' || d.role === 'manifold' || d.role === 'downpipe';
+  const generated = (d: ExhaustDuct) =>
+    d.role === 'stub' || d.role === 'manifold' || d.role === 'downpipe' || d.role === 'ring';
   // Not one into a turbo, which is a flange and a bend fitted to reach it.
   const runner =
     graph.ducts.find((d) => d.role === 'runner' && !(d.to.kind === 'node' && turboAt(graph, d.to.node))) ??

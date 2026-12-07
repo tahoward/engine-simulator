@@ -75,6 +75,14 @@ describe('the dyno, as the app runs it', () => {
     expect(Math.abs(r.nmRpm - 6500)).toBeLessThan(150);
   }, 60_000);
 
+  it('has the R-985 make about its rated 450 hp at 2300 rpm', () => {
+    const r = pull('Nine cylinder radial, Pratt & Whitney R-985');
+    console.log('R-985', JSON.stringify(r));
+    expect(r.hp).toBeGreaterThan(430);
+    expect(r.hp).toBeLessThan(480);
+    expect(r.hpRpm).toBeGreaterThan(2200);
+  }, 60_000);
+
   it('has the LT6 make about the real engine’s 670 hp', () => {
     const r = pull('V8, Chevrolet LT6');
     expect(r.hp).toBeGreaterThan(665);

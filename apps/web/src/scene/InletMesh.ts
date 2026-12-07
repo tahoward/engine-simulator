@@ -17,6 +17,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import type { EngineSnapshot, EngineSpec } from '../model/spec.js';
 import { PLENUM_ROUNDING, PLENUM_WALL, taperAlong, type PlenumTaper, SNORKEL_ASPECT, SNORKEL_WALL, THROTTLE_WALL, inletLayout, type InletLayout, type TractLayout } from './inletLayout.js';
 import { pressureColor } from './PipeMesh.js';
+import { RING_INLET } from '../model/intakeSizing.js';
 
 const PLASTIC = { color: 0x2c2f35, metalness: 0.05, roughness: 0.62 };
 const RUBBER = { color: 0x1f2125, metalness: 0.0, roughness: 0.85 };
@@ -885,6 +886,10 @@ export class InletMesh {
 
   /** The plenum, its runners and the throttle body. */
   private buildEngineSide(l: InletLayout): void {
+    if (l.ring) {
+      this.buildRing(l, l.ring);
+      return;
+    }
     const { centre, size } = l.plenum;
     // Each runner flares by `RUNNER_FLARE`, or as much as the face of the plenum it leaves by has room for
     // where it leaves it.
@@ -961,7 +966,46 @@ export class InletMesh {
       this.balanceValves.push(valve);
     }
 
+    this.buildRunners(l, flares);
 
+    // Each throttle body: a cast barrel with a flange each end, a shaft across, and the butterfly on it.
+    // A diesel has none.
+    for (const t of l.throttles) if (t.length > 0) this.buildThrottle(t);
+  }
+
+  /**
+   * A radial's diffuser: a cast ring round the back of its crankcase, the runners out of its rim, and its
+   * throttle body behind it on the crank's axis, into a blower's casing in the ring's middle where it has
+   * one, or a spider of ducts from the throttle out to the ring where it has not.
+   */
+  private buildRing(l: InletLayout, ring: NonNullable<InletLayout['ring']>): void {
+    const torus = new THREE.Mesh(colourable(new THREE.TorusGeometry(ring.radius, ring.tube, 20, 96)), this.pipeMetal);
+    torus.position.copy(ring.centre);
+    this.group.add(torus);
+    this.plenum = [torus];
+    // The blower's casing, a drum in the ring's middle, or the throat the throttle feeds the ring through.
+    const drum = ring.blower ? ring.radius - ring.tube * 0.6 : Math.max(l.throttles[0]!.bore * 0.75, ring.tube);
+    const casing = new THREE.Mesh(colourable(new THREE.CylinderGeometry(drum, drum, 2 * ring.tube, 48)), this.pipeMetal);
+    casing.rotation.x = Math.PI / 2;
+    casing.position.copy(ring.centre);
+    this.group.add(casing);
+    this.plenum.push(casing);
+    if (!ring.blower) {
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2 + Math.PI / 4;
+        const spoke = new THREE.Mesh(colourable(new THREE.CylinderGeometry(ring.tube * 0.5, ring.tube * 0.5, ring.radius - drum, 16)), this.pipeMetal);
+        spoke.position.copy(ring.centre).add(new THREE.Vector3(Math.sin(a), Math.cos(a), 0).multiplyScalar((ring.radius + drum) / 2));
+        spoke.rotation.z = -a;
+        this.group.add(spoke);
+        this.plenum.push(spoke);
+      }
+    }
+    this.buildRunners(l, l.runners.map(() => 0));
+    for (const t of l.throttles) if (t.length > 0) this.buildThrottle(t);
+  }
+
+  /** Each runner, from where it leaves the plenum into its port, flaring by `flares` where it leaves. */
+  private buildRunners(l: InletLayout, flares: number[]): void {
     for (const [k, r] of l.runners.entries()) {
       const curve = new THREE.CubicBezierCurve3(
         r.from,
@@ -984,10 +1028,6 @@ export class InletMesh {
       this.group.add(runner);
       this.runners.push(runner);
     }
-
-    // Each throttle body: a cast barrel with a flange each end, a shaft across, and the butterfly on it.
-    // A diesel has none.
-    for (const t of l.throttles) if (t.length > 0) this.buildThrottle(t);
   }
 
   /** A throttle body, as `inletLayout` places it. */
@@ -1142,6 +1182,7 @@ export class InletMesh {
     // wall between them it is on.
     const zones = snap.plenumZones?.length ? snap.plenumZones : [snap.plenumPressure];
     const { centre, size, sides } = this.layout.plenum;
+    const ring = this.layout.ring;
     const per = Math.max(Math.floor(zones.length / sides.length), 1);
     for (const m of this.plenum) {
       const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1151,7 +1192,9 @@ export class InletMesh {
       const at = new THREE.Vector3();
       for (let i = 0; i < pos.count; i++) {
         at.fromBufferAttribute(pos, i).applyMatrix4(m.matrix);
-        const along = (at.z - centre.z) / size.z + 0.5;
+        // Round a radial's ring from where its throttle feeds it, clockwise seen from the rear.
+        const round = ((Math.atan2(at.x - centre.x, at.y - centre.y) * 180) / Math.PI - RING_INLET + 720) % 360;
+        const along = ring ? round / 360 : (at.z - centre.z) / size.z + 0.5;
         const row = sides.length > 1 && Math.sign(at.x - centre.x) !== sides[0] ? 1 : 0;
         const k = Math.min(row * per + Math.min(Math.max(Math.floor(along * per), 0), per - 1), zones.length - 1);
         pressureColor(zones[k]! / scale, rgb);

@@ -193,7 +193,10 @@ export function layoutGraph(
   };
 
   const pending = nodeOrder(graph).slice();
-  for (let pass = 0; pass < pending.length + 1 && pending.length > 0; pass++) {
+  // As many passes as there are nodes, however few are left: a chain listed from its far end is placed one
+  // node a pass.
+  const passes = pending.length + 1;
+  for (let pass = 0; pass < passes && pending.length > 0; pass++) {
     let progress = false;
     for (let idx = 0; idx < pending.length; idx++) {
       const node = pending[idx]!;

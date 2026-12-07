@@ -37,6 +37,7 @@
 //! wastegate, turned by its own turbine. The sound gives each turbo its own voice, a little apart in
 //! speed as two real ones are.
 
+use crate::compressor::{ETA_BEST_FLOW, ETA_COMPRESSOR, ETA_FALLOFF, ETA_FLOOR, MIN_SPEED_FRACTION, Wheel, WheelSize};
 use crate::dsp::{Impact, Noise, Resonator};
 use crate::euler_pipe::{DuctEnd, EndState, EulerPipe, EulerPipeOptions, InletKind, OutletKind, ValveState};
 use crate::exhaust_graph::TurboSettings;
@@ -55,8 +56,7 @@ use crate::valve::orifice_mass_flow;
 const GAMMA_AIR: f64 = gas::GAMMA_AIR;
 const CP_AIR: f64 = GAMMA_AIR * gas::R / (GAMMA_AIR - 1.0);
 
-/// Isentropic efficiencies of the compressor and the turbine, at best.
-const ETA_COMPRESSOR: f64 = 0.72;
+/// Isentropic efficiency of the turbine, at best.
 const ETA_TURBINE: f64 = 0.78;
 
 /// The turbine's map: its efficiency against its blade speed ratio `x = U / C0`, the wheel's tip
@@ -68,73 +68,6 @@ const ETA_TURBINE: f64 = 0.78;
 const TURBINE_BEST_BSR: f64 = 0.7;
 /// Turbine wheel tip diameter as a fraction of the compressor wheel's.
 const TURBINE_WHEEL_RATIO: f64 = 0.9;
-
-/// The compressor's efficiency island: best at `ETA_BEST_FLOW` of the choke flow on its speed line,
-/// falling as the square of the distance from there, to `ETA_FLOOR` of its best at the choke. Near
-/// the choke the wheel does much more work for the same pressure rise, which is what a turbo too
-/// small for the engine runs out of at the top end.
-const ETA_BEST_FLOW: f64 = 0.6;
-const ETA_FALLOFF: f64 = 0.8;
-const ETA_FLOOR: f64 = 0.45;
-
-/// The compressor's choke flow on a speed line above full speed, as a multiple of the full speed's.
-/// Up to full speed a speed line chokes at a flow in proportion to the speed. Above it the lines crowd
-/// together on a real map, as the air entering the inducer nears the speed of sound relative to the
-/// blades, and here the choke flow levels off at this: an overspeeding wheel makes more pressure at
-/// low flow but passes little more air, so a turbo too small for the engine runs out at the top end.
-const CHOKE_CEILING: f64 = 1.1;
-
-/// The compressor's characteristic, `f(phi)` for flow `phi` as a fraction of its choke flow at its
-/// speed: a Moore-Greitzer cubic, `F0 + H (1 + 1.5 y (1 - J/2) - 0.5 y^3)` with `y = phi / W - 1` and
-/// `J` the squared amplitude of a rotating stall. Unstalled, it has its peak pressure rise, 1, at
-/// `phi = 2 W`, the surge line, at 44% of the choke flow as on a typical map; to the left of that the
-/// pressure falls with falling flow, which is what makes the compression system unstable there. It
-/// falls to zero, the choke, at `phi = 1`, and shut off the wheel still makes 89% of its peak. Fully
-/// stalled, it makes up to 6% less in between.
-const MG_F0: f64 = 0.889;
-const MG_H: f64 = 0.0556;
-const MG_W: f64 = 0.22;
-
-/// On a real map the surge line bends toward less flow on the lower speed lines, which are flatter and
-/// wider than the top one. Here it is at `2 W` of the choke flow at full speed and above, and falls in
-/// a straight line with the speed to this share of that at no speed: the flow is stretched, in
-/// proportion either side of the surge line, to put it at `2 W`, which leaves no flow and the choke
-/// where they are.
-const SURGE_LINE_AT_REST: f64 = 0.4;
-
-/// The lower speed lines of a real map are also flat toward no flow, where the top ones fall away to
-/// the left of their peak, which is what drives a surge. Here a speed line has the cubic's full hump
-/// from `FULL_HUMP_SPEED` of full speed, and less of it in a straight line down to none at
-/// `FLAT_SPEED`: the pressure it makes left of its peak is the peak's less that share of the fall.
-/// A rotating stall grows toward that share of its amplitude on the full hump, and dies away on a flat
-/// speed line.
-const FLAT_SPEED: f64 = 0.4;
-const FULL_HUMP_SPEED: f64 = 0.8;
-
-/// Rotor revolutions the pressure the wheel makes takes to follow its characteristic: the time the
-/// flow through its blades takes to settle. No longer than `COMPRESSOR_LAG_MAX`, s: a wheel turning
-/// slowly has little pressure rise to lag.
-const COMPRESSOR_LAG_REVS: f64 = 2.0;
-const COMPRESSOR_LAG_MAX: f64 = 1e-3;
-
-/// Moore and Greitzer's rotating stall: its squared amplitude `J` grows as
-/// `dJ/dt = J (1 - y^2 - J/4) / tau`, toward `4 (1 - y^2)` between no flow and the surge line, and dies
-/// away outside it. `tau` is this many rotor revolutions, from their growth rate
-/// `3 a H / ((1 + m a) W)` per radian of the rotor with their typical `a = 1/3.5`, `m = 1.75` and
-/// `H / W = 0.72`: from a small disturbance a stall cell is fully grown within a few revolutions. `J`
-/// never falls below `STALL_SEED`, the disturbances there always are for a stall to grow from.
-const STALL_GROWTH_REVS: f64 = 0.4;
-const STALL_SEED: f64 = 1e-3;
-
-/// Backwards through the wheel the characteristic goes on falling a little past no flow, to its
-/// lowest with the flow `REVERSE_DIP` of `W` reversed, then rises steeply as the spinning blades fight
-/// the reversed flow, as measured reverse-flow characteristics do: by `REVERSE_RISE` times `H` for
-/// each `W` of reversed flow squared, out to this `y`, three times `W` of the choke flow backwards, and
-/// level beyond. So no flow at all is never a resting place for a wheel shut in behind the throttle.
-/// The dip goes with the hump.
-const REVERSE_Y_MIN: f64 = -4.0;
-const REVERSE_DIP: f64 = 0.25;
-const REVERSE_RISE: f64 = 2.0;
 
 /// Peak pressure rise at full speed as a multiple of the boost target: the headroom the wastegate
 /// has to take away.
@@ -220,14 +153,6 @@ const CHARGE_PIPE_CELL: f64 = 0.08;
 /// The duct the compressor draws through, from the air filter through the wheel's passages, m: its
 /// air's inertia, at the inducer's area.
 const COMPRESSOR_DUCT_LENGTH: f64 = 0.6;
-/// Loss coefficient of the flow through a compressor too slow to do any work, windmilling.
-const WINDMILL_LOSS: f64 = 1.0;
-
-/// Speeds below which the compressor is taken to be this fraction of full speed, for its
-/// characteristic, so it does not divide by zero; and the turbine too, so a stopped wheel still takes
-/// the torque the gas puts on it and starts to turn.
-const MIN_SPEED_FRACTION: f64 = 0.02;
-
 // --- Sound ---
 
 /// Blades on the compressor wheel, not counting splitters: the order of the blade-pass tone.
@@ -290,6 +215,19 @@ struct RotorSizing {
     intercooler: f64,
     blow_off: BlowOff,
     blow_off_area: f64,
+}
+
+impl RotorSizing {
+    /// Their compressor wheels, all together.
+    fn wheel(&self) -> WheelSize {
+        WheelSize {
+            choke_flow: self.choke_flow,
+            peak_rise: self.peak_rise,
+            full_speed: self.full_speed,
+            inducer_area: self.inducer_area,
+            duct_a_over_l: self.duct_a_over_l,
+        }
+    }
 }
 
 /// Everything the turbos share that follows from the spec: the throttle body they all blow into.
@@ -561,20 +499,8 @@ struct Rotor {
     size: RotorSizing,
     /// Which turbos, in the order of the exhaust's turbines.
     members: Vec<usize>,
-    /// Shaft speed, rad/s.
-    omega: f64,
-    /// Flow through the compressor duct, kg/s, positive toward the engine: as it is now, and its mean
-    /// over the last sample.
-    duct_flow: f64,
-    compressor_flow: f64,
-    /// The pressure rise the wheel makes, lagging its characteristic, Pa; and the squared amplitude of
-    /// its rotating stall, `J`.
-    rise: f64,
-    stall: f64,
-    /// The surge line on the present speed line, as a share of its choke flow: see `SURGE_LINE_AT_REST`.
-    surge_line: f64,
-    /// How much of the cubic's hump the present speed line has, 0 flat to 1: see `FLAT_SPEED`.
-    hump: f64,
+    /// The shaft's speed and the compressor wheel on it.
+    wheel: Wheel,
     /// Temperature of the air the compressor delivers into its charge pipe, past the intercooler, K.
     delivery_t: f64,
     /// The charge pipe from the compressor to the throttle body, and what flowed out of it into the
@@ -611,13 +537,7 @@ impl Rotor {
     fn new(size: RotorSizing, members: Vec<usize>, sample_rate: f64, opts: &EulerPipeOptions) -> Rotor {
         Rotor {
             size,
-            omega: 0.03 * size.full_speed,
-            duct_flow: 0.0,
-            compressor_flow: 0.0,
-            rise: 0.0,
-            stall: STALL_SEED,
-            surge_line: 2.0 * MG_W,
-            hump: 1.0,
+            wheel: Wheel::new(size.wheel(), 0.03 * size.full_speed),
             delivery_t: gas::T_AMB,
             pipe: charge_pipe(&size, sample_rate, opts),
             delivered: 0.0,
@@ -639,118 +559,6 @@ impl Rotor {
             rattle_modes: [Resonator::new(1850.0, 12.0, sample_rate), Resonator::new(3300.0, 15.0, sample_rate)],
             members,
         }
-    }
-
-    /// Choke flow of its compressors on the speed line at `s` of full speed, kg/s.
-    fn choke_at(&self, s: f64) -> f64 {
-        let s = math::max(s, MIN_SPEED_FRACTION);
-        let over = CHOKE_CEILING - 1.0;
-        let line = if s <= 1.0 { s } else { 1.0 + over * math::tanh((s - 1.0) / over) };
-        line * self.size.choke_flow
-    }
-
-    /// Isentropic efficiency of the compressor at flow `m` (kg/s) at its present speed.
-    fn compressor_efficiency(&self, m: f64) -> f64 {
-        let phi = m.abs() / self.choke_at(self.omega / self.size.full_speed);
-        let d = (phi - ETA_BEST_FLOW) / (1.0 - ETA_BEST_FLOW);
-        ETA_COMPRESSOR * math::max(1.0 - ETA_FALLOFF * d * d, ETA_FLOOR)
-    }
-
-    /// The pressure rise the wheel's blades settle to at flow `m`, kg/s, in a rotating stall of squared
-    /// amplitude `j`, Pa: its characteristic.
-    fn characteristic(&self, m: f64, j: f64) -> f64 {
-        let s = self.omega / self.size.full_speed;
-        let y = math::max(self.y_of(m), REVERSE_Y_MIN);
-        let cubic = |y: f64| MG_F0 + MG_H * (1.0 + 1.5 * y * (1.0 - 0.5 * j) - 0.5 * y * y * y);
-        let (peak, g) = (cubic(1.0), self.hump);
-        let shape = if y > 1.0 {
-            cubic(y)
-        } else if y >= -1.0 {
-            peak - g * (peak - cubic(y))
-        } else {
-            let d = y + 1.0;
-            peak - g * (peak - cubic(-1.0)) + MG_H * REVERSE_RISE * (d * d + 2.0 * REVERSE_DIP * g * d)
-        };
-        self.size.peak_rise * s * s * shape
-    }
-
-    /// The flow `m`, kg/s, as the cubic takes it, `phi / W - 1`: forwards with `phi` the flow
-    /// coefficient, backwards the plain share of the choke flow on the present speed line.
-    fn y_of(&self, m: f64) -> f64 {
-        let phi = if m > 0.0 { self.flow_coefficient(m) } else { m / self.choke_at(self.omega / self.size.full_speed) };
-        phi / MG_W - 1.0
-    }
-
-    /// The flow `m`, kg/s, 0 or more, as the characteristic takes it: as a share of the choke flow on the
-    /// present speed line, bent so the surge line there falls at `2 W`.
-    fn flow_coefficient(&self, m: f64) -> f64 {
-        let phi = math::min(m / self.choke_at(self.omega / self.size.full_speed), 5.0);
-        let (surge, at) = (self.surge_line, 2.0 * MG_W);
-        if phi < surge { phi * (at / surge) } else { at + (phi - surge) * ((1.0 - at) / (1.0 - surge)) }
-    }
-
-    /// Set `surge_line` and `hump` for the present shaft speed.
-    fn set_speed_line(&mut self) {
-        let s = clamp(self.omega / self.size.full_speed, 0.0, 1.0);
-        self.surge_line = 2.0 * MG_W * (SURGE_LINE_AT_REST + (1.0 - SURGE_LINE_AT_REST) * s);
-        self.hump = clamp((s - FLAT_SPEED) / (FULL_HUMP_SPEED - FLAT_SPEED), 0.0, 1.0);
-    }
-
-    /// The loss of air forced through the wheel's passages at flow `m`, kg/s, where the wheel does no
-    /// work on it, Pa, with the sign of the flow.
-    fn passage_loss(&self, m: f64) -> f64 {
-        let rho = gas::P_AMB / (gas::R * gas::T_AMB);
-        let a = self.size.inducer_area;
-        (WINDMILL_LOSS * m * m.abs()) / (2.0 * rho * a * a)
-    }
-
-    /// Pressure rise across the compressor, Pa, at flow `m` (kg/s), with the wheel making `rise`. Past
-    /// its choke the wheel does no more work and is only a restriction; backwards, the loss of forcing
-    /// air the wrong way through its passages resists the reversed flow.
-    fn net_rise(&self, m: f64, rise: f64) -> f64 {
-        let loss = self.passage_loss(m);
-        if m <= 0.0 { rise - loss } else { math::max(rise, -loss) }
-    }
-
-    /// The pressure rise the wheel does work for at flow `m`, kg/s, Pa: its characteristic unstalled,
-    /// as a stall spends the same work for less pressure. Past its choke it does none.
-    fn wheel_rise(&self, m: f64) -> f64 {
-        math::max(self.characteristic(m, 0.0), 0.0)
-    }
-
-    /// Advance the compressor by `h`, s, its charge pipe having taken `m`, kg/s, at `p_face`, Pa: the
-    /// wheel's pressure rise following its characteristic, the stall growing or dying away, and the
-    /// duct's air accelerated by the rise against the pipe.
-    fn advance_compressor(&mut self, h: f64, m: f64, p_face: f64) {
-        let full = self.size.full_speed;
-        let revs = math::max(self.omega, MIN_SPEED_FRACTION * full) / (2.0 * PI);
-        let tau = math::min(COMPRESSOR_LAG_REVS / revs, COMPRESSOR_LAG_MAX);
-        let settled = self.characteristic(m, self.stall);
-        let target = if m > 0.0 { math::max(settled, -self.passage_loss(m)) } else { settled };
-        self.rise += (1.0 - math::exp(-h / tau)) * (target - self.rise);
-
-        let y = self.y_of(m);
-        // On a flatter speed line a stall grows more slowly, and to less: to nothing on a flat one.
-        let room = 1.0 - y * y;
-        let drive = if room > 0.0 { self.hump * room } else { room } - 0.25 * self.stall;
-        let growth = drive * (revs / STALL_GROWTH_REVS);
-        self.stall = clamp(self.stall * math::exp(math::max(growth * h, -50.0)), STALL_SEED, 4.0);
-
-        self.duct_flow = m + h * self.size.duct_a_over_l * (gas::P_AMB + self.net_rise(m, self.rise) - p_face);
-    }
-
-    /// The stall's amplitude, 0 unstalled to 1 fully stalled.
-    fn stall_amplitude(&self) -> f64 {
-        0.5 * math::sqrt(math::max(self.stall - STALL_SEED, 0.0))
-    }
-
-    /// How far the flow through the wheel has broken down, 0 to 1: its rotating stall, or the air
-    /// forced backwards through it, which leaves its passages as fully separated as `W` of its choke
-    /// flow backwards does.
-    fn breakdown(&self) -> f64 {
-        let s = self.omega / self.size.full_speed;
-        let reverse = -self.compressor_flow / (MG_W * self.choke_at(s));
-        clamp(math::max(self.stall_amplitude(), reverse), 0.0, 1.0)
     }
 }
 
@@ -825,11 +633,11 @@ impl Turbo {
             let prev = self.rotor_of.get(members[0]).map(|&r| &old[r]);
             let mut r = Rotor::new(size, members.clone(), self.sample_rate, opts);
             if let Some(p) = prev {
-                r.omega = clamp(p.omega, 0.0, 1.2 * size.full_speed);
-                r.duct_flow = p.duct_flow * (n / p.size.count);
-                r.compressor_flow = p.compressor_flow * (n / p.size.count);
-                r.rise = p.rise;
-                r.stall = p.stall;
+                r.wheel.omega = clamp(p.wheel.omega, 0.0, 1.2 * size.full_speed);
+                r.wheel.duct_flow = p.wheel.duct_flow * (n / p.size.count);
+                r.wheel.flow = p.wheel.flow * (n / p.size.count);
+                r.wheel.rise = p.wheel.rise;
+                r.wheel.stall = p.wheel.stall;
                 r.delivery_t = p.delivery_t;
                 r.pipe.resample_from(&p.pipe);
                 r.wastegate = p.wastegate;
@@ -877,22 +685,22 @@ impl Turbo {
 
     /// Mean speed of the turbos' shafts, rev/min.
     pub fn shaft_rpm(&self) -> f64 {
-        self.mean(|r| r.omega) * 60.0 / (2.0 * PI)
+        self.mean(|r| r.wheel.omega) * 60.0 / (2.0 * PI)
     }
 
     /// Speed of turbo `i`'s shaft, rev/min.
     pub fn shaft_rpm_of(&self, i: usize) -> f64 {
-        (self.rotors[self.rotor_of[i]].omega * 60.0) / (2.0 * PI)
+        (self.rotors[self.rotor_of[i]].wheel.omega * 60.0) / (2.0 * PI)
     }
 
     /// Frequency of the compressor blade-pass tone at the mean shaft speed, Hz.
     pub fn blade_pass_hz(&self) -> f64 {
-        (self.mean(|r| r.omega) / (2.0 * PI)) * COMPRESSOR_BLADES
+        (self.mean(|r| r.wheel.omega) / (2.0 * PI)) * COMPRESSOR_BLADES
     }
 
     /// Flow through all the compressors together, kg/s.
     pub fn compressor_flow(&self) -> f64 {
-        self.rotors.iter().map(|r| r.compressor_flow).sum()
+        self.rotors.iter().map(|r| r.wheel.flow).sum()
     }
 
     /// Mean opening of the wastegates, 0..1.
@@ -917,7 +725,7 @@ impl Turbo {
 
     /// Mean amplitude of the compressors' rotating stall, 0 unstalled to 1 fully stalled.
     pub fn stall(&self) -> f64 {
-        self.mean(|r| r.stall_amplitude())
+        self.mean(|r| r.wheel.stall_amplitude())
     }
 
     /// Whether a compressor has run backwards in the last tenth of a second.
@@ -955,7 +763,7 @@ impl Turbo {
         let flow: f64 = self.rotors.iter().map(|r| r.drive.flow).sum();
         let isentropic: f64 = self.rotors.iter().map(|r| r.drive.isentropic_power).sum();
         if flow > 1e-9 && isentropic > 1e-6 {
-            let tip = self.rotors.iter().map(|r| r.drive.flow * r.omega * r.size.turbine_radius).sum::<f64>() / flow;
+            let tip = self.rotors.iter().map(|r| r.drive.flow * r.wheel.omega * r.size.turbine_radius).sum::<f64>() / flow;
             tip / math::sqrt((2.0 * isentropic) / flow)
         } else {
             0.0
@@ -971,8 +779,8 @@ impl Turbo {
         self.settings.resize(self.rotor_of.len(), TurbineSetting::default());
         for r in self.rotors.iter_mut() {
             let size = r.size;
-            let s = r.omega / size.full_speed;
-            let shaft_hz = r.omega / (2.0 * PI);
+            let s = r.wheel.omega / size.full_speed;
+            let shaft_hz = r.wheel.omega / (2.0 * PI);
             let mut pulse = 0.0;
             for (h, &(order, rel)) in TURBINE_ORDERS.iter().enumerate() {
                 let hz = shaft_hz * order;
@@ -985,7 +793,7 @@ impl Turbo {
             let setting = TurbineSetting {
                 k_turbine: size.turbine_k,
                 k_wastegate: size.wastegate_k * r.wastegate,
-                tip_speed: math::max(r.omega, MIN_SPEED_FRACTION * size.full_speed) * size.turbine_radius,
+                tip_speed: math::max(r.wheel.omega, MIN_SPEED_FRACTION * size.full_speed) * size.turbine_radius,
                 pulsation: 1.0 + TURBINE_PULSATION * noise * s * s * pulse,
                 bypass_noise: noise,
             };
@@ -1046,7 +854,7 @@ impl Turbo {
 
             // --- Compressor and its charge pipe: each substep, the face of the pipe passes what the duct
             // delivers, and the wheel and the duct's air answer the pressure there ---
-            r.set_speed_line();
+            r.wheel.set_speed_line(0.0);
             let rho2 = p2 / (gas::R * t2);
             r.pipe.set_reservoir(p2, rho2, math::sqrt((gas::GAMMA_EXH * p2) / rho2));
             let substeps = r.pipe.substeps_for(dt);
@@ -1057,7 +865,7 @@ impl Turbo {
                 let pipe = &mut r.pipe;
                 pipe.begin_step(h);
                 let st = pipe.end_state(DuctEnd::Inlet);
-                let g = face_gauge(pipe, &st, r.duct_flow, r.delivery_t);
+                let g = face_gauge(pipe, &st, r.wheel.duct_flow, r.delivery_t);
                 let m = pipe.apply_junction(DuctEnd::Inlet, g, r.delivery_t, &st);
                 pipe.apply_own_boundaries(h);
                 let out = pipe.mouth_mass_flow;
@@ -1067,29 +875,29 @@ impl Turbo {
                 pipe.end_step_set(&still);
                 pipe.after_step(h);
                 flow += m;
-                r.advance_compressor(h, m, gas::P_AMB + g);
+                r.wheel.advance(h, m, gas::P_AMB, gas::P_AMB + g);
             }
             let inv = 1.0 / substeps as f64;
             if r.pipe.recover_if_broken() {
                 (flow, delivered, delivered_h) = (0.0, 0.0, 0.0);
-                r.duct_flow = 0.0;
+                r.wheel.duct_flow = 0.0;
             }
-            r.compressor_flow = flow * inv;
+            r.wheel.flow = flow * inv;
             r.delivered = delivered * inv;
             r.delivered_h = delivered_h * inv;
-            let m_c = r.compressor_flow;
-            let pr = (gas::P_AMB + r.wheel_rise(m_c)) / gas::P_AMB;
-            let heating = (math::pow(pr, (GAMMA_AIR - 1.0) / GAMMA_AIR) - 1.0) / r.compressor_efficiency(m_c);
+            let m_c = r.wheel.flow;
+            let pr = (gas::P_AMB + r.wheel.wheel_rise(m_c)) / gas::P_AMB;
+            let heating = (math::pow(pr, (GAMMA_AIR - 1.0) / GAMMA_AIR) - 1.0) / r.wheel.efficiency(m_c);
             let p_compressor = m_c.abs() * CP_AIR * gas::T_AMB * heating;
             let t_out = gas::T_AMB * (1.0 + heating);
             r.delivery_t = t_out - size.intercooler * (t_out - gas::T_AMB);
             reversed |= m_c < 0.0;
 
             // --- Shaft ---
-            let drag = size.friction * r.omega * r.omega;
-            let omega = math::max(r.omega, MIN_SPEED_FRACTION * size.full_speed);
-            r.omega += (dt * (turbine.power - p_compressor - drag)) / (size.inertia * omega);
-            r.omega = clamp(r.omega, 0.0, 2.0 * size.full_speed);
+            let drag = size.friction * r.wheel.omega * r.wheel.omega;
+            let omega = math::max(r.wheel.omega, MIN_SPEED_FRACTION * size.full_speed);
+            r.wheel.omega += (dt * (turbine.power - p_compressor - drag)) / (size.inertia * omega);
+            r.wheel.omega = clamp(r.wheel.omega, 0.0, 2.0 * size.full_speed);
 
             // --- What its charge pipe delivers into the throttle body ---
             m_in += r.delivered;
@@ -1153,9 +961,9 @@ impl Turbo {
 
         for r in self.rotors.iter_mut() {
             let size = r.size;
-            let m_c = r.compressor_flow;
-            let s = r.omega / size.full_speed;
-            let shaft_hz = r.omega / (2.0 * PI);
+            let m_c = r.wheel.flow;
+            let s = r.wheel.omega / size.full_speed;
+            let shaft_hz = r.wheel.omega / (2.0 * PI);
 
             // --- The blades' modulation of the air drawn in, each turbo's a little apart in speed, as
             // two real ones are ---
@@ -1178,7 +986,7 @@ impl Turbo {
 
             // --- Stall: in a rotating stall, or forced backwards, the wheel's flow breaks up, around a few
             // shaft orders ---
-            let stall = if s > 0.1 { r.breakdown() } else { 0.0 };
+            let stall = if s > 0.1 { r.wheel.breakdown() } else { 0.0 };
             // Two poles above, as the radiation from the inlet rises with the frequency.
             let stall_hz = clamp(shaft_hz, 50.0, 0.2 * sample_rate);
             let c_lp = 1.0 - math::exp((-2.0 * PI * 3.0 * stall_hz) / sample_rate);

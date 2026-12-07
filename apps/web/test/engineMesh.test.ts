@@ -502,7 +502,7 @@ describe('every preset', () => {
   it('draws for every piston preset without stretching a rod', () => {
     for (const preset of ENGINE_PRESETS) {
       const s = spec(preset.engine);
-      if (isRotary(s)) continue;
+      if (isRotary(s) || s.engineType === 'radial') continue;
       const mesh = new EngineMesh(s);
       const plan = firingPlan(s);
       for (let a = 0; a < 720; a += 37) {

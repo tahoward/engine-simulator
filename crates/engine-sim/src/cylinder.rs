@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 
 use crate::dsp::{Noise, cycle_delta, window_phase, wrap_cycle};
 use crate::math::{self, PI, clamp};
+use crate::radial::{LinkGeometry, link_crank_at};
 use crate::spec::{
     CV_REF, CV_SLOPE, CrankGeometry, CrankState, EngineSpec, Fuel, T_REF, crank_at, cylinder_volume, displacement,
     fuel_fraction_at, gas,
@@ -155,6 +156,8 @@ pub struct Cylinder {
     pub inertia_torque: f64,
     /// Times the gas temperature had to be clamped. Should stay zero.
     pub clamp_hits: u64,
+    /// A radial's link-rod cylinder's own crank, in place of the spec's slider crank: see `radial.rs`.
+    pub link: Option<LinkGeometry>,
     /// Rate of cylinder pressure rise, Pa/s.
     pub dpdt: f64,
 
@@ -335,6 +338,7 @@ impl Cylinder {
             torque: 0.0,
             inertia_torque: 0.0,
             clamp_hits: 0,
+            link: None,
             dpdt: 0.0,
             next_angle: 0.5,
             crank_angle: f64::NAN,
@@ -397,7 +401,32 @@ impl Cylinder {
 
     /// Absolute pressure, Pa.
     pub fn pressure(&self, spec: &EngineSpec) -> f64 {
-        (self.mass * gas::R * self.temp()) / cylinder_volume(spec, self.angle)
+        (self.mass * gas::R * self.temp()) / self.volume_at(spec, self.angle)
+    }
+
+    /// This cylinder's volume at its own `deg`, m^3: on its own crank, a link rod's or the spec's.
+    pub fn volume_at(&self, spec: &EngineSpec, deg: f64) -> f64 {
+        match &self.link {
+            Some(k) => link_crank_at(k, deg).volume,
+            None => cylinder_volume(spec, deg),
+        }
+    }
+
+    /// Put the cylinder on its own crank, `link`, or on the spec's, keeping its gas's pressure and
+    /// temperature where the volume it is in changes.
+    pub fn set_link(&mut self, spec: &EngineSpec, link: Option<LinkGeometry>) {
+        if self.link == link {
+            return;
+        }
+        let before = self.volume_at(spec, self.angle);
+        self.link = link;
+        let after = self.volume_at(spec, self.angle);
+        let scale = after / math::max(before, 1e-12);
+        self.mass *= scale;
+        self.energy *= scale;
+        self.fresh_mass *= scale;
+        self.fuel_mass *= scale;
+        self.crank_id = 0;
     }
 
     /// The crank at `angle`, from the cache when it holds that angle on this crank.
@@ -406,7 +435,10 @@ impl Cylinder {
         if angle.to_bits() != self.crank_angle.to_bits() || si.crank_id != self.crank_id {
             self.crank_angle = angle;
             self.crank_id = si.crank_id;
-            self.crank_state = crank_at(&si.crank, angle);
+            self.crank_state = match &self.link {
+                Some(k) => link_crank_at(k, angle),
+                None => crank_at(&si.crank, angle),
+            };
         }
         self.crank_state
     }
@@ -653,7 +685,7 @@ impl Cylinder {
                 Some(c) => 720.0 + c.atdc + self.ignition_offset,
                 None => spec.ignition + self.ignition_offset,
             };
-            let squeeze = self.step_volume / cylinder_volume(spec, nominal);
+            let squeeze = self.step_volume / self.volume_at(spec, nominal);
             let predicted = burn_angle(
                 spec,
                 self.step_omega,
@@ -696,7 +728,7 @@ impl Cylinder {
         self.q_cycle = self.burn_fuel * spec.fuel.lhv() * COMBUSTION_EFFICIENCY * q_scale;
 
         // The charge as compression leaves it at top dead centre.
-        let squeeze = self.step_volume / cylinder_volume(spec, 0.0);
+        let squeeze = self.step_volume / self.volume_at(spec, 0.0);
         let p_tdc = self.step_pressure * math::pow(squeeze, COMPRESSION_EXPONENT);
         let t_tdc = self.step_temp * math::pow(squeeze, COMPRESSION_EXPONENT - 1.0);
         let piston_speed = (spec.stroke * self.step_omega.abs()) / PI;

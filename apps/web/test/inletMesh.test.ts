@@ -42,12 +42,18 @@ describe('the plenum', () => {
       const spec = presetEngine(preset, defaultConfig().engine);
       const l = inletLayout(spec);
       const shape = plenumShapeOf(spec);
-      expect(l.plenum.size.z, preset.name).toBeCloseTo(shape.length, 12);
-      expect(l.plenum.size.y, preset.name).toBeCloseTo(shape.height, 12);
       const left = { ...spec, plenumWidth: 0, plenumHeight: 0, plenumVolume: 0 };
       // What the engine sweeps every two turns: a rotor's chambers twice over.
       const swept = displacement(spec) * spec.cylinders * chargesPerTwoTurns(spec);
       expect(plenumVolumeOf(left) / swept, preset.name).toBeCloseTo(1.5, 9);
+      if (l.ring) {
+        // A radial's diffuser, a ring as long round as the plenum the simulation solves, of its section.
+        expect(2 * Math.PI * l.ring.radius, preset.name).toBeCloseTo(shape.length, 12);
+        expect(Math.PI * l.ring.tube ** 2, preset.name).toBeCloseTo(shape.width * shape.height, 12);
+        continue;
+      }
+      expect(l.plenum.size.z, preset.name).toBeCloseTo(shape.length, 12);
+      expect(l.plenum.size.y, preset.name).toBeCloseTo(shape.height, 12);
       // Its size set, longer than its runners need, it is drawn that size.
       const length = runnerSpanOf(spec) + 0.05;
       const sized = { ...spec, plenumLength: length, plenumWidth: 0.2, plenumHeight: 0.19 };
@@ -62,6 +68,8 @@ describe('the plenum', () => {
       const spec = presetEngine(preset, defaultConfig().engine);
       const span = runnerSpanOf(spec);
       expect(plenumShapeOf({ ...spec, plenumLength: 0.01 }).length, preset.name).toBe(span);
+      // A radial's ring is as long as it is round, whatever length is asked for.
+      if (spec.engineType === 'radial') continue;
       expect(inletLayout({ ...spec, plenumLength: 0.01 }).plenum.size.z, preset.name).toBeCloseTo(span, 12);
     }
   });

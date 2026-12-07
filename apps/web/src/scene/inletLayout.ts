@@ -27,6 +27,7 @@ import {
   PLENUM_ROUNDING,
   THROTTLE_WALL,
   airboxVolumeOf,
+  diffuserRadius,
   inletSegments,
   plenumCountOf,
   plenumShapeOf,
@@ -34,7 +35,7 @@ import {
   throttleDiaOf,
   throttleFaceOf,
 } from '../model/intakeSizing.js';
-import { firingPlan, intakeRunnerOf, isRotary, physicalBankCount, type EngineSpec, type PipeSegment } from '../model/spec.js';
+import { firingPlan, intakeRunnerOf, isRadial, isRotary, physicalBankCount, type EngineSpec, type PipeSegment } from '../model/spec.js';
 
 export interface Runner {
   /** Where it leaves the plenum, and where it meets the head. */
@@ -85,6 +86,12 @@ export interface InletLayout {
   snorkelArea: number;
   /** The solver's tract, throttle first, for the cells each part shows: each tract's alike. */
   segments: PipeSegment[];
+  /**
+   * A radial's plenum, its diffuser: a ring round the back of its crankcase, its middle `centre`, `radius`
+   * to the middle of its section and `tube` the section's radius, m, its throttle body behind it on the
+   * crank's axis, into its blower's eye where it has one. Then `plenum` is the box round it.
+   */
+  ring?: { centre: THREE.Vector3; radius: number; tube: number; blower: boolean };
 }
 
 /** One inlet tract as drawn. */
@@ -146,7 +153,92 @@ export function taperAlong(length: number, z: number): number {
   return Math.min(Math.max(z / length + 0.5, 0), 1);
 }
 
+/**
+ * A radial's intake: its diffuser a ring round the back of its crankcase, behind its rear row, and a pipe
+ * from the ring out to each cylinder's intake port on the back of its head; its throttle body behind the
+ * ring on the crank's axis, feeding the ring's middle, where a blower's impeller is; and its tract straight
+ * on back from there, to an airbox across behind the engine and a snorkel on from that.
+ */
+function radialInlet(spec: EngineSpec): InletLayout {
+  const segments = inletSegments(spec);
+  const shape = plenumShapeOf(spec);
+  const radius = diffuserRadius(spec);
+  const tube = Math.sqrt((shape.width * shape.height) / Math.PI);
+  const ports = Array.from({ length: spec.cylinders }, (_, b) => portOf(spec, b));
+  const back = Math.max(...ports.map((p) => p.position.z));
+  const centre = new THREE.Vector3(0, 0, back + Math.max(0.06, 0.4 * radius) + tube);
+  const runnerRadius = intakeRunnerOf(spec).diameter / 2;
+  const runners: Runner[] = ports.map((port) => {
+    const out = new THREE.Vector3(port.position.x, port.position.y, 0).normalize();
+    const from = centre.clone().addScaledVector(out, radius + tube - PLENUM_WALL);
+    const reach = Math.max(from.distanceTo(port.position) * 0.45, 1.6 * runnerRadius);
+    return {
+      from,
+      to: port.position,
+      leaving: out.clone().multiplyScalar(reach),
+      arriving: port.direction.clone().multiplyScalar(-reach),
+      radius: runnerRadius,
+      exit: 'side',
+    };
+  });
+  const bore = throttleDiaOf(spec);
+  const throttleLength = spec.fuel === 'diesel' ? 0 : 0.05 + bore * 0.3;
+  const throttle = { centre: new THREE.Vector3(0, 0, centre.z + tube + 0.02 + throttleLength / 2), bore, length: throttleLength };
+  const box = 2 * (radius + tube);
+  const plenum = { centre, size: new THREE.Vector3(box, box, 2 * tube), base: 1, taper: null, sides: [0] };
+
+  // The tract straight on back: the tube off the throttle body, the airbox across behind it, and the
+  // snorkel out of the airbox's far end, round to run on back.
+  const chamber = segments[1]!;
+  const area = airboxVolumeOf(spec) / chamber.length;
+  const boxHeight = Math.sqrt(area / 1.5);
+  const depth = boxHeight * 1.5;
+  const start = throttle.centre.clone().setZ(throttle.centre.z + throttleLength / 2);
+  const tubeLength = segments[0]!.length;
+  const inlet = new THREE.Vector3(0, 0, start.z + tubeLength + depth / 2);
+  const across = new THREE.Vector3(1, 0, 0);
+  const airbox = {
+    centre: inlet.clone().addScaledVector(across, chamber.length / 2 - bore / 2 - TUBE_INSET),
+    size: new THREE.Vector3(chamber.length, boxHeight, depth),
+  };
+  const intoBox = new THREE.Vector3(0, 0, inlet.z - depth / 2);
+  const tubeCurve = new THREE.CubicBezierCurve3(
+    start,
+    start.clone().lerp(intoBox, 1 / 3),
+    start.clone().lerp(intoBox, 2 / 3),
+    intoBox,
+  );
+  const snorkelArea = (Math.PI * snorkelDiaOf(spec) ** 2) / 4;
+  const outlet = new THREE.Vector3(airbox.centre.x + chamber.length / 2, inlet.y, inlet.z);
+  const halfWidth = Math.sqrt((snorkelArea / Math.PI) * SNORKEL_ASPECT) + SNORKEL_WALL;
+  const aside = halfWidth + SNORKEL_CLEAR;
+  const snorkelAt = (behind: number) => {
+    const mouth = outlet.clone().add(new THREE.Vector3(aside, -0.01, depth / 2 + behind));
+    const curve = new THREE.CubicBezierCurve3(
+      outlet,
+      outlet.clone().addScaledVector(across, aside * 1.15),
+      mouth.clone().add(new THREE.Vector3(0, 0, -(depth / 2 + behind) * 0.5)),
+      mouth,
+    );
+    return { mouth, curve };
+  };
+  const behind = fit((a) => snorkelAt(a).curve.getLength(), segments[2]!.length, 0, 3);
+  const { mouth, curve: snorkel } = snorkelAt(behind);
+  return {
+    plenum,
+    runners,
+    throttles: [throttle],
+    balances: [],
+    tracts: [{ tube: tubeCurve, airbox, side: 1, snorkel, mouth }],
+    tubeRadius: bore / 2,
+    snorkelArea,
+    segments,
+    ring: { centre, radius, tube, blower: spec.blowerRatio > 0 },
+  };
+}
+
 export function inletLayout(spec: EngineSpec): InletLayout {
+  if (isRadial(spec)) return radialInlet(spec);
   const shell = engineShell(spec);
   const segments = inletSegments(spec);
   const front = -shell.length / 2;
@@ -454,7 +546,12 @@ export function solvedPlenum(
 ): Pick<EngineSpec, 'plenumLength' | 'plenumWidth' | 'plenumHeight' | 'plenumTaper' | 'dualPlenum'> {
   // Asked for on every readout, and on every change to the engine: laid out again only when it has moved.
   const key = JSON.stringify(spec);
-  if (key !== solvedFor) {
+  if (key !== solvedFor && isRadial(spec)) {
+    // A radial's diffuser is the ring the simulation sizes, round its crankcase.
+    const shape = plenumShapeOf(spec);
+    solved = { plenumLength: shape.length, plenumWidth: shape.width, plenumHeight: shape.height, plenumTaper: 0, dualPlenum: false };
+    solvedFor = key;
+  } else if (key !== solvedFor) {
     const { size, taper, sides } = inletLayout(spec).plenum;
     const lost = !taper ? 0 : taper.side !== 0 ? taper.inwards / size.x : taper.drop / size.y;
     solved = { plenumLength: size.z, plenumWidth: size.x, plenumHeight: size.y, plenumTaper: lost, dualPlenum: sides.length > 1 };

@@ -17,9 +17,10 @@ describe('where the engine makes its sound', () => {
       const surfaces = casingSurfaces(spec);
       const of = (kind: string) => surfaces.filter((s) => s.kind === kind);
       const banks = physicalBankCount(spec);
-      // One outer side and one head a bank on a vee or a boxer; both sides of an inline's one casting.
+      // One outer side and one head a bank on a vee or a boxer; both sides of an inline's one casting; and on
+      // a radial a head each cylinder, and the crankcase's two sides.
       expect(of('blockSide'), preset.name).toHaveLength(banks > 1 ? banks : 2);
-      expect(of('head'), preset.name).toHaveLength(banks);
+      expect(of('head'), preset.name).toHaveLength(spec.engineType === 'radial' ? spec.cylinders : banks);
       expect(of('oilPan'), preset.name).toHaveLength(1);
       expect(of('frontCover'), preset.name).toHaveLength(1);
       for (const s of surfaces) {
@@ -103,6 +104,12 @@ describe('the inlet tract as drawn', () => {
       for (const t of at.tracts) {
         expect(t.tube.getLength(), preset.name).toBeCloseTo(at.segments[0]!.length, 2);
         expect(t.snorkel.getLength(), preset.name).toBeCloseTo(at.segments[2]!.length, 2);
+        if (at.ring) {
+          // A radial's behind it, on from its throttle on the crank's axis, the snorkel's mouth behind that.
+          expect(t.airbox.centre.z, preset.name).toBeGreaterThan(half);
+          expect(t.mouth.z, preset.name).toBeGreaterThan(t.airbox.centre.z);
+          continue;
+        }
         // The airbox over the engine rather than out in front of it, the snorkel's mouth ahead of it.
         expect(Math.abs(t.airbox.centre.z), preset.name).toBeLessThan(half);
         expect(t.mouth.z, preset.name).toBeLessThan(t.airbox.centre.z);

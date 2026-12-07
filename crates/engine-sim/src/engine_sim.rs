@@ -39,11 +39,12 @@ use crate::shell::ChamberShell;
 use crate::spec::{
     BankSnapshot, CV_REF, CV_SLOPE, CrankType, EngineConfig, EngineSnapshot, EngineSpec, EngineType, ExhaustLayout,
     FUEL_CUT_THROTTLE, Fuel, LaunchConfig, LaunchSnapshot, PIPE_PRESSURE_TAPS, PipeSegment, REV_LIMIT_HYSTERESIS_RPM,
-    ROTARY_PHASE, ROTOR_FACES, RunnerSize, T_REF, TurboSnapshot, TurboUnitSnapshot, ambient_sound_speed,
+    BlowerSnapshot, ROTARY_PHASE, ROTOR_FACES, RunnerSize, T_REF, TurboSnapshot, TurboUnitSnapshot, ambient_sound_speed,
     chamber_offset, chamber_spec, charges_per_two_turns, crank_pins, cylinder_spacing, density, displacement,
     exhaust_layout_of, exhaust_port_diameter, firing_plan, fuel_cut_rpms, fuel_fraction_at, full_load_torque, gas,
-    intake_runner_of, is_rotary, load_torque_of, physical_bank, physical_bank_count,
+    head_of, intake_runner_of, is_radial, is_rotary, load_torque_of, physical_bank, physical_bank_count,
 };
+use crate::radial::{link_geometries, link_lean, radial_rods, radial_rows};
 use crate::turbo::{Turbo, TurboOut};
 use crate::valve::{port_area, port_ramp, valve_flow_area, valve_lift};
 
@@ -965,7 +966,10 @@ impl ValveCtx<'_> {
         let g = &self.spec.crank;
         let k = cyl.crank_now(self.spec);
         let (sin, cos) = math::sincos(angle * (PI / 180.0));
-        let lean = (g.a * sin) / math::max(k.position - g.a * cos, 1e-6);
+        let lean = match &cyl.link {
+            Some(link) => link_lean(link, angle),
+            None => (g.a * sin) / math::max(k.position - g.a * cos, 1e-6),
+        };
         let axial = (p_cyl - gas::P_AMB) * g.area + spec.recip_mass * k.d2_position * self.omega * self.omega;
         bank.piston_speed = k.d_position * self.omega;
         bank.bore_load =
@@ -1297,6 +1301,7 @@ impl EngineSim {
         sim.refresh_cam_profiles(false);
         sim.refresh_derived();
         sim.cyls = sim.build_cylinders();
+        sim.assign_links();
         sim.allocate_per_cylinder();
         sim.build_intake();
         sim.structure = STRUCTURAL_MODES.iter().map(|&(hz, q)| Resonator::new(hz, q, sample_rate)).collect();
@@ -1342,7 +1347,12 @@ impl EngineSim {
                 None => self.turbo = Some(Turbo::new(spec, &settings, self.sample_rate, &opts)),
             }
         }
-        self.load_torque_nm = load_torque_of(&self.spec.spec, self.turbo.is_some());
+        self.load_torque_nm = load_torque_of(&self.spec.spec, self.boosted());
+    }
+
+    /// Whether something blows into the intake: a turbo, or a geared blower.
+    fn boosted(&self) -> bool {
+        self.turbo.is_some() || self.spec.spec.blower_ratio > 0.0
     }
 
     /// The turbocharger, on a turbocharged engine.
@@ -1356,7 +1366,7 @@ impl EngineSim {
         self.full_charge_kg = (gas::P_AMB * displacement(spec)) / (gas::R * gas::T_AMB);
         self.afterfire.set_charge(self.full_charge_kg, fuel_fraction_at(1.0));
         self.displacement_m3 = displacement(spec) * spec.cylinders as f64 * charges_per_two_turns(spec);
-        self.load_torque_nm = load_torque_of(spec, self.turbo.is_some());
+        self.load_torque_nm = load_torque_of(spec, self.turbo.is_some() || spec.blower_ratio > 0.0);
     }
 
     /// One far field, one steepening run and one jet per mouth, tuned to that mouth, keeping existing
@@ -1400,7 +1410,7 @@ impl EngineSim {
         spec.load = load;
         self.source.throttle = throttle;
         self.source.load = load;
-        self.load_torque_nm = load_torque_of(spec, self.turbo.is_some());
+        self.load_torque_nm = load_torque_of(spec, self.turbo.is_some() || spec.blower_ratio > 0.0);
         self.plenum.set_geometry(spec);
         self.launch_opening = f64::NAN;
     }
@@ -1415,7 +1425,7 @@ impl EngineSim {
         if config.dyno && !(config.sweep_rate > 0.0) {
             return;
         }
-        self.launch = Some(LaunchRun::new(config, full_load_torque(&self.spec.spec, self.turbo.is_some())));
+        self.launch = Some(LaunchRun::new(config, full_load_torque(&self.spec.spec, self.boosted())));
         self.launch_opening = f64::NAN;
     }
 
@@ -1561,6 +1571,7 @@ impl EngineSim {
                 self.allocate_per_cylinder();
                 self.cyls = self.build_cylinders();
             }
+            self.assign_links();
             if intake_changed {
                 self.rebuild_pipe();
             } else {
@@ -1577,8 +1588,22 @@ impl EngineSim {
                     wrap_cycle(a0 - plan.offsets[b])
                 };
             }
+            self.assign_links();
         } else {
             self.wg.set_air_speed(spec.air_speed);
+            self.assign_links();
+        }
+    }
+
+    /// Each cylinder on its own crank: a radial's link-rod cylinders on theirs, every other on the spec's.
+    fn assign_links(&mut self) {
+        let spec = &self.spec.spec;
+        if !is_radial(spec) && self.cyls.iter().all(|c| c.link.is_none()) {
+            return;
+        }
+        let links = link_geometries(spec);
+        for (c, cyl) in self.cyls.iter_mut().enumerate() {
+            cyl.set_link(spec, links.get(c).copied().flatten());
         }
     }
 
@@ -1930,7 +1955,9 @@ impl EngineSim {
             mode.set(math::min(hz / size, top), DIESEL_BLOCK_Q, self.sample_rate);
             self.diesel_block_gain[i] = DIESEL_BLOCK_GAIN * math::pow(10.0, diesel_block_gain_db(hz) / 20.0);
         }
-        self.head_share = clack_share(spec.cylinders as f64 / physical_bank_count(spec) as f64);
+        // A radial's every cylinder has a head of its own.
+        let per_head = if is_radial(spec) { 1.0 } else { spec.cylinders as f64 / physical_bank_count(spec) as f64 };
+        self.head_share = clack_share(per_head);
         self.valve_masses = ValveMasses::of(spec);
 
         let n = self.clack.len();
@@ -1952,8 +1979,9 @@ impl EngineSim {
             self.needle[b].set(NEEDLE_MODE.0 * (1.0 + LOCAL_MODE_DETUNE * w), NEEDLE_MODE.1, self.sample_rate);
         }
 
-        // One timing drive to each head; the crank twists lower the more throws it has.
-        let heads = physical_bank_count(spec) as f64;
+        // One timing drive to each head, or each of a radial's rows, its cam ring's; the crank twists lower
+        // the more throws it has.
+        let heads = if is_radial(spec) { radial_rows(spec) as f64 } else { physical_bank_count(spec) as f64 };
         self.timing_share = math::sqrt(heads);
 
         let throws = crank_pins(spec).len().max(1) as f64;
@@ -2035,7 +2063,7 @@ impl EngineSim {
             return;
         }
         self.side_route = (0..n).map(|b| pick(SurfaceKind::BlockSide, Some(physical_bank(spec, b)))).collect();
-        self.head_route = (0..n).map(|b| pick(SurfaceKind::Head, Some(physical_bank(spec, b)))).collect();
+        self.head_route = (0..n).map(|b| pick(SurfaceKind::Head, Some(head_of(spec, b)))).collect();
         self.pan_route = pick(SurfaceKind::OilPan, None);
         self.front_route = pick(SurfaceKind::FrontCover, None);
         let mut block = scaled(pick(SurfaceKind::BlockSide, None), math::sqrt(BLOCK_SIDE_SHARE));
@@ -2057,6 +2085,14 @@ impl EngineSim {
             self.timing[b] = CAM_SPREAD_DEG * spread * u;
             self.delivery[b] = 1.0 + DELIVERY_SPREAD * spread * spread_of(b, n, 7, 3);
             self.injection_offset[b] = INJECTION_SPREAD_DEG * spread * spread_of(b, n, 2, 1);
+        }
+        // A radial's cam ring has its lobes evenly round it, where each cylinder's piston would be at its
+        // top on a rod of its own: a link rod's piston, at its top a little off that, has its valves
+        // timed from there.
+        if is_radial(&self.spec.spec) {
+            for (b, rod) in radial_rods(&self.spec.spec).iter().enumerate().take(n) {
+                self.timing[b] -= rod.tdc_shift;
+            }
         }
     }
 
@@ -2279,7 +2315,7 @@ impl EngineSim {
         let dt = 1.0 / self.sample_rate;
 
         // --- Crank speed ---
-        let inertia = math::max(self.spec.spec.flywheel_inertia, 1e-3);
+        let inertia = math::max(self.spec.spec.flywheel_inertia, 1e-3) + self.plenum.blower_inertia();
         let torque = self.torque_last;
 
         if self.integrating_crank() {
@@ -2455,6 +2491,7 @@ impl EngineSim {
             },
         };
         // --- Then the cylinders and afterfire, the plenum and its inlet tracts or the turbo, and the radiation ---
+        self.plenum.set_crank_speed(self.omega);
         let throttle_flow = self.step_sample(dt, run_io, limiter_cut, crackle, rpm);
         self.substeps = self.wg.result.substeps;
         for out in &self.bank_out {
@@ -2462,12 +2499,16 @@ impl EngineSim {
             dpdt_sum += out.0.dpdt;
         }
 
-        // --- Turbocharger ---
+        // --- Turbocharger, and a geared blower, whose work comes off the crank ---
         let mut turbo_pa = 0.0;
         if let Some(out) = self.turbo_out.0.take() {
             self.charge_p = out.charge_p;
             self.charge_t = out.charge_t;
             turbo_pa = out.sound;
+        }
+        if self.plenum.blower().is_some() {
+            torque_sum -= self.plenum.blower_power() / math::max(self.omega, 1.0);
+            turbo_pa += self.plenum.blower_sound();
         }
 
         // --- Structure-borne noise ---
@@ -2662,7 +2703,7 @@ impl EngineSim {
             let carried = std::mem::take(&mut self.surface_pa[i]);
             add(&mut pa, self.listener.process(self.surface_path + i, carried));
         }
-        if self.turbo.is_some() {
+        if self.turbo.is_some() || self.plenum.blower().is_some() {
             add(&mut pa, self.listener.process(self.path_of(Source::Turbo), turbo_pa));
         }
 
@@ -2833,6 +2874,13 @@ impl EngineSim {
                         blow_off: t.blow_off_of(i),
                     })
                     .collect(),
+            }),
+            blower: self.plenum.blower().map(|b| BlowerSnapshot {
+                manifold: self.plenum.pressure() - gas::P_AMB,
+                impeller_rpm: b.impeller_rpm(),
+                rise: b.rise(),
+                power: b.power(),
+                stall: b.stall(),
             }),
             banks,
         };

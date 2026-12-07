@@ -8,6 +8,8 @@
 #![allow(clippy::needless_range_loop, clippy::neg_cmp_op_on_partial_ord, clippy::manual_clamp, clippy::collapsible_if)]
 
 pub mod afterfire;
+pub mod blower;
+pub mod compressor;
 pub mod cross_modes;
 pub mod cylinder;
 pub mod drivetrain;
@@ -25,6 +27,7 @@ mod math_tables;
 pub mod plenum;
 pub mod pool;
 pub mod pow;
+pub mod radial;
 pub mod radiation;
 pub mod room;
 pub mod shell;

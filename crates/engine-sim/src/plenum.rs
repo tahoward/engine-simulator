@@ -15,11 +15,14 @@
 //! half sees only its own bank's pulses and rings with them; balance valves through the wall between
 //! them join them above a set speed, into one box.
 
+use crate::blower::{Blower, EYE_VOLUME_RATIO};
+use crate::geometry::deck_height;
 use crate::intake::Runner;
+use crate::radial::cylinder_angle;
 use crate::math::{self, PI, clamp};
 use crate::spec::{
     EngineSpec, Fuel, charges_per_two_turns, crank_pins, cylinder_spacing, cylinder_z, displacement, gas, gas_energy,
-    gas_enthalpy, gas_gamma, is_rotary,
+    gas_enthalpy, gas_gamma, is_radial, is_rotary,
     gas_temperature, intake_runner_of, physical_bank, physical_bank_count,
 };
 use crate::valve::orifice_mass_flow;
@@ -87,7 +90,20 @@ fn total_displacement(spec: &EngineSpec) -> f64 {
 /// How many plenums the runners draw from: two with `dual_plenum` on an engine of two banks, each bank's
 /// runners from their own, side by side in one casting; otherwise one.
 pub fn plenum_count_of(spec: &EngineSpec) -> usize {
-    if spec.dual_plenum && physical_bank_count(spec) > 1 { 2 } else { 1 }
+    if spec.dual_plenum && physical_bank_count(spec) > 1 && !(spec.blower_ratio > 0.0) { 2 } else { 1 }
+}
+
+/// Where round a radial's diffuser its throttle, or its blower's eye, feeds it, clockwise from the top seen
+/// from the rear, deg: at the bottom, where the carburettor is.
+pub const RING_INLET: f64 = 180.0;
+
+/// A radial's diffuser ring, round the back of its crankcase behind the cylinders, as a share of the deck's
+/// height above the crank: its middle's radius, m.
+pub const DIFFUSER_SHARE: f64 = 0.5;
+
+/// The radius of a radial's diffuser ring, m, through the middle of its section.
+pub fn diffuser_radius(spec: &EngineSpec) -> f64 {
+    DIFFUSER_SHARE * deck_height(spec)
 }
 
 /// Each throttle body's bore, m: the spec's, or sized for the throttles together to pass peak airflow at
@@ -142,7 +158,10 @@ impl PlenumShape {
 pub fn plenum_shape_of(spec: &EngineSpec) -> PlenumShape {
     let taper = clamp(spec.plenum_taper, 0.0, 0.8);
     let span = runner_span_of(spec);
-    let length = if spec.plenum_length > 0.0 {
+    let length = if is_radial(spec) {
+        // A radial's diffuser, round the back of its crankcase: as long as it is round.
+        2.0 * PI * diffuser_radius(spec)
+    } else if spec.plenum_length > 0.0 {
         math::max(spec.plenum_length, span)
     } else {
         let spacing = cylinder_spacing(spec);
@@ -168,6 +187,9 @@ pub fn plenum_shape_of(spec: &EngineSpec) -> PlenumShape {
 /// The shortest a plenum can be, m: as long as the runners it feeds are set out along the engine, from
 /// the far side of the first's flared mouth to the far side of the last's.
 pub fn runner_span_of(spec: &EngineSpec) -> f64 {
+    if is_radial(spec) {
+        return 2.0 * PI * diffuser_radius(spec);
+    }
     let reach = (0..spec.cylinders as usize).map(|c| cylinder_z(spec, c).abs()).fold(0.0, f64::max);
     2.0 * (reach + 1.5 * intake_runner_of(spec).diameter / 2.0 + PLENUM_ROUNDING + 0.006)
 }
@@ -238,6 +260,8 @@ pub struct PlenumFeed {
 #[derive(Clone, Debug)]
 struct Row {
     zones: Vec<Zone>,
+    /// Whether its last zone opens into its first, round a ring: a radial's diffuser.
+    ring: bool,
     flows: Vec<f64>,
     steady: Vec<f64>,
     face_areas: Vec<f64>,
@@ -277,7 +301,10 @@ impl Layout {
         let n = n.min(MAX_ZONES);
         let dx = length / n as f64;
         let floor = 1e-5 / n as f64;
+        let ring = is_radial(spec) && n > 2;
+        let faces = if ring { n } else { n - 1 };
         let row = Row {
+            ring,
             zones: (0..n)
                 .map(|i| Zone {
                     mass: 0.0,
@@ -287,17 +314,23 @@ impl Layout {
                     volume: math::max(shape.area_at((i as f64 + 0.5) * dx) * share * dx, floor),
                 })
                 .collect(),
-            face_areas: (1..n).map(|i| math::max(shape.area_at(i as f64 * dx) * share, 1e-6)).collect(),
-            flows: vec![0.0; n - 1],
-            steady: vec![0.0; n - 1],
+            face_areas: (1..=faces).map(|i| math::max(shape.area_at(i as f64 * dx) * share, 1e-6)).collect(),
+            flows: vec![0.0; faces],
+            steady: vec![0.0; faces],
             change: vec![[0.0; 4]; n],
         };
         let c = math::sqrt(gas::GAMMA_AIR * gas::R * gas::T_AMB);
         let damping = (2.0 * PI * (c / (2.0 * length))) / PLENUM_Q;
         // The runners leave it where their cylinders are along the engine, its middle the engine's: dual
         // plenums' each from its own bank's.
+        // A radial's runners leave its ring where their cylinders are round it, from where the throttle
+        // feeds it at the bottom.
         let attach = (0..spec.cylinders as usize)
             .map(|c| {
+                if ring {
+                    let round = ((cylinder_angle(spec, c) - RING_INLET) % 360.0 + 360.0) % 360.0;
+                    return (0, ((round / 360.0 * n as f64).floor() as usize).min(n - 1));
+                }
                 let row = if count > 1 { (physical_bank(spec, c) as usize).min(count - 1) } else { 0 };
                 let zone = (((cylinder_z(spec, c) + length / 2.0) / dx).floor() as isize).clamp(0, n as isize - 1);
                 (row, zone as usize)
@@ -345,6 +378,10 @@ pub struct IntakePlenum {
     throttle_flows: [f64; 2],
     /// Each throttle body's bore, m^2: the section of the air in it.
     bore_area: f64,
+    /// A geared blower behind the throttle, its eye's gas, and the crank's speed it is turned at, rad/s.
+    blower: Option<Blower>,
+    eye: Zone,
+    crank_omega: f64,
 }
 
 impl IntakePlenum {
@@ -368,9 +405,43 @@ impl IntakePlenum {
             area: IntakePlenum::throttle_area(spec),
             throttle_flows: [0.0; 2],
             bore_area: bore_area_of(spec),
+            blower: Blower::new(spec, sample_rate),
+            eye: Zone::ambient(eye_volume_of(spec)),
+            crank_omega: (spec.rpm * 2.0 * PI) / 60.0,
         };
         plenum.reset();
         plenum
+    }
+
+    /// The geared blower, if it has one.
+    pub fn blower(&self) -> Option<&Blower> {
+        self.blower.as_ref()
+    }
+
+    /// The crank's speed the blower is turned at next, rad/s.
+    pub fn set_crank_speed(&mut self, omega: f64) {
+        self.crank_omega = omega;
+    }
+
+    /// The blower's impeller's inertia as the crank feels it, geared up, kg*m^2: none without one.
+    pub fn blower_inertia(&self) -> f64 {
+        self.blower.as_ref().map_or(0.0, |b| b.size.reflected_inertia)
+    }
+
+    /// Power the blower last took from the crank, W.
+    pub fn blower_power(&self) -> f64 {
+        self.blower.as_ref().map_or(0.0, |b| b.power())
+    }
+
+    /// What the blower radiates this sample, Pa at 1 m: nothing without one.
+    pub fn blower_sound(&mut self) -> f64 {
+        let drawn = self.throttle_flows[0];
+        self.blower.as_mut().map_or(0.0, |b| b.sound(drawn))
+    }
+
+    /// Absolute pressure in the blower's eye, Pa: the atmosphere's without one.
+    pub fn eye_pressure(&self) -> f64 {
+        if self.blower.is_some() { self.eye.pressure() } else { gas::P_AMB }
     }
 
     fn zones(&self) -> impl Iterator<Item = &Zone> + '_ {
@@ -396,6 +467,23 @@ impl IntakePlenum {
     /// Rebuild geometry in place. Its gas is kept: at the same state, where only the throttle changed, or
     /// at its mean pressure, temperature and composition through a plenum of a new shape.
     pub fn set_geometry(&mut self, spec: &EngineSpec) {
+        match (&mut self.blower, spec.blower_ratio > 0.0) {
+            (Some(b), true) => b.configure(spec),
+            (None, true) => {
+                self.blower = Blower::new(spec, self.sample_rate);
+                self.eye = Zone::ambient(eye_volume_of(spec));
+            }
+            (_, false) => self.blower = None,
+        }
+        let volume = eye_volume_of(spec);
+        if volume != self.eye.volume {
+            let scale = volume / self.eye.volume;
+            self.eye.volume = volume;
+            self.eye.mass *= scale;
+            self.eye.energy *= scale;
+            self.eye.burned_mass *= scale;
+            self.eye.fuel_mass *= scale;
+        }
         self.opening = spec.throttle;
         self.bore_area = bore_area_of(spec);
         self.area = IntakePlenum::bypassed_area(spec, self.opening, self.bypass);
@@ -488,6 +576,9 @@ impl IntakePlenum {
 
     /// Absolute pressure by the throttles, at the plenums' fronts, Pa, on average.
     pub fn throttle_pressure(&self) -> f64 {
+        if self.blower.is_some() {
+            return self.eye.pressure();
+        }
         self.rows.iter().map(|r| r.zones[0].pressure()).sum::<f64>() / self.rows.len() as f64
     }
 
@@ -564,24 +655,33 @@ impl IntakePlenum {
         let follow = dt / STEADY_FLOW_TIME;
         let (dx, damping, area) = (self.dx, self.damping, self.area);
         let mut throttle_flow = 0.0;
+        let crank_omega = self.crank_omega;
+        let eye = &mut self.eye;
+        let blower = &mut self.blower;
+        let mut eye_change = [0.0; 4];
         for (k, row) in self.rows.iter_mut().enumerate() {
             let p_up = p_up[k.min(p_up.len() - 1)];
             let n = row.zones.len();
+            let faces = row.flows.len();
+            let next = |f: usize| if f + 1 == n { 0 } else { f + 1 };
             for c in row.change.iter_mut() {
                 *c = [0.0; 4];
             }
 
             // The flow between each zone and the next back, driven by the pressure across it, its waves
             // about its steady part losing their strength, taken implicitly.
-            for f in 0..n - 1 {
-                let push = (row.face_areas[f] / dx) * (row.zones[f].pressure() - row.zones[f + 1].pressure());
+            for f in 0..faces {
+                let push = (row.face_areas[f] / dx) * (row.zones[f].pressure() - row.zones[next(f)].pressure());
                 let steady = row.steady[f];
                 row.flows[f] = steady + (row.flows[f] - steady + dt * push) / (1.0 + dt * damping);
                 row.steady[f] += follow * (row.flows[f] - steady);
             }
 
-            // The throttle, into the front zone.
-            let front = row.zones[0];
+            // The throttle, into the front zone, or a blower's eye.
+            let front = match &blower {
+                Some(_) => *eye,
+                None => row.zones[0],
+            };
             let (p, t) = (front.pressure(), front.temp());
             let steady = if p < p_up {
                 orifice_mass_flow(area, 1.0, p_up, t_up, p, gas::GAMMA_AIR)
@@ -621,7 +721,7 @@ impl IntakePlenum {
             throttle_flow += through;
             self.throttle_flows[k] = through;
             {
-                let c = &mut row.change[0];
+                let c = if blower.is_some() { &mut eye_change } else { &mut row.change[0] };
                 c[0] += through;
                 c[1] += through * gas_enthalpy(if through >= 0.0 { t_up } else { t });
                 if through < 0.0 {
@@ -631,22 +731,63 @@ impl IntakePlenum {
             }
 
             // From each zone to the next, at the state of the one it leaves.
-            for f in 0..n - 1 {
+            for f in 0..faces {
                 let q = row.flows[f];
-                let from = if q >= 0.0 { row.zones[f] } else { row.zones[f + 1] };
+                let from = if q >= 0.0 { row.zones[f] } else { row.zones[next(f)] };
                 let moved = [q, q * gas_enthalpy(from.temp()), q * from.burned(), q * from.fuel()];
                 for k in 0..4 {
                     row.change[f][k] -= moved[k];
-                    row.change[f + 1][k] += moved[k];
+                    row.change[next(f)][k] += moved[k];
                 }
             }
 
             // And mixing between each zone and the next: as much gas of each swapped for the other's, so
             // their heat and makeup even out without moving any mass.
-            for f in 0..n - 1 {
-                let (a, b) = (row.zones[f], row.zones[f + 1]);
+            for f in 0..faces {
+                let (a, b) = (row.zones[f], row.zones[next(f)]);
                 let swapped = mixing(&a, &b) * row.face_areas[f] / dx;
-                swap(&a, &b, swapped, &mut row.change, f, f + 1);
+                swap(&a, &b, swapped, &mut row.change, f, next(f));
+            }
+
+            // The blower, from its eye into the plenum: into every zone of a radial's diffuser alike, or the
+            // front of any other.
+            if let Some(blower) = blower.as_mut() {
+                let feeds = if row.ring { n } else { 1 };
+                let mean_p = row.zones[..feeds].iter().map(|z| z.pressure()).sum::<f64>() / feeds as f64;
+                let mean_t = row.zones[..feeds].iter().map(|z| z.temp()).sum::<f64>() / feeds as f64;
+                let out = blower.advance(dt, crank_omega, eye.pressure(), eye.temp(), mean_p, mean_t);
+                let m = out.flow;
+                if m >= 0.0 {
+                    let moved = [m, m * gas_enthalpy(eye.temp()), m * eye.burned(), m * eye.fuel()];
+                    for k in 0..4 {
+                        eye_change[k] -= moved[k];
+                    }
+                    let share = 1.0 / feeds as f64;
+                    let h_out = gas_enthalpy(out.t_out);
+                    for z in 0..feeds {
+                        let c = &mut row.change[z];
+                        c[0] += m * share;
+                        c[1] += m * share * h_out;
+                        c[2] += m * share * eye.burned();
+                        c[3] += m * share * eye.fuel();
+                    }
+                } else {
+                    let share = 1.0 / feeds as f64;
+                    let h_out = gas_enthalpy(out.t_out);
+                    for z in 0..feeds {
+                        let zone = row.zones[z];
+                        let q = -m * share;
+                        let c = &mut row.change[z];
+                        c[0] -= q;
+                        c[1] -= q * gas_enthalpy(zone.temp());
+                        c[2] -= q * zone.burned();
+                        c[3] -= q * zone.fuel();
+                        eye_change[0] += q;
+                        eye_change[1] += q * h_out;
+                        eye_change[2] += q * zone.burned();
+                        eye_change[3] += q * zone.fuel();
+                    }
+                }
             }
         }
 
@@ -693,6 +834,9 @@ impl IntakePlenum {
         }
 
         let mut broken = false;
+        if self.blower.is_some() {
+            broken |= apply(&mut self.eye, &eye_change, dt);
+        }
         for row in self.rows.iter_mut() {
             for (z, c) in row.zones.iter_mut().zip(&row.change) {
                 let t = z.temp();
@@ -733,7 +877,33 @@ impl IntakePlenum {
             b.flow = 0.0;
         }
         self.throttle_flows = [0.0; 2];
+        self.eye = Zone::ambient(self.eye.volume);
     }
+}
+
+/// The volume of a blower's eye, m^3, between the throttle and the impeller.
+fn eye_volume_of(spec: &EngineSpec) -> f64 {
+    math::max(EYE_VOLUME_RATIO * total_displacement(spec), 1e-5)
+}
+
+/// Apply a zone's change over `dt`, floored as every zone is; whether it broke.
+fn apply(z: &mut Zone, c: &[f64; 4], dt: f64) -> bool {
+    let t = z.temp();
+    z.mass += c[0] * dt;
+    z.energy += c[1] * dt;
+    z.burned_mass += c[2] * dt;
+    z.fuel_mass += c[3] * dt;
+    if z.mass < MIN_MASS {
+        z.mass = MIN_MASS;
+        z.energy = MIN_MASS * gas_energy(math::max(t, 150.0));
+    }
+    z.burned_mass = clamp(z.burned_mass, 0.0, z.mass);
+    z.fuel_mass = clamp(z.fuel_mass, 0.0, z.mass - z.burned_mass);
+    let e_min = z.mass * gas_energy(150.0);
+    if z.energy < e_min {
+        z.energy = e_min;
+    }
+    !z.energy.is_finite() || !z.mass.is_finite()
 }
 
 /// The speeds `spec`'s balance valves open at, shut again at and open again at, rev/min.

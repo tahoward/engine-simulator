@@ -58,6 +58,8 @@ import {
   cycleDegrees,
   displacement,
   engineTypeChange,
+  GAS,
+  isRadial,
   isRotary,
   type EngineType,
   type BlowOff,
@@ -84,6 +86,7 @@ import {
   speedOfSound,
   totalPipeLength,
 } from '../model/spec.js';
+import { RADIAL_COUNTS } from '../model/radial.js';
 import { airboxVolumeOf, plenumCountOf, snorkelDiaOf, throttleDiaOf } from '../model/intakeSizing.js';
 import { solvedPlenum, solvedPlenumVolume } from '../scene/inletLayout.js';
 import { autoLaunchSettings, type LaunchSettings } from '../model/launchSettings.js';
@@ -346,6 +349,11 @@ export class Panel {
   private segMenu: { el: HTMLElement; row: SegmentRow | null; key: string; stats: HTMLElement | null } | null = null;
   private typeSel!: HTMLSelectElement;
   private rotorSel!: HTMLSelectElement;
+  private radialSel!: HTMLSelectElement;
+  private radialRow!: HTMLElement;
+  /** What the geared blower is doing, and the text last shown there. */
+  private blowerReadout!: HTMLElement;
+  private blowerText = '';
   /** The Layout section's rows only a piston engine has, and only a rotary. */
   private pistonLayout: HTMLElement[] = [];
   private rotorRow!: HTMLElement;
@@ -736,12 +744,14 @@ export class Panel {
     this.typeSel = typeSel;
     typeSel.appendChild(option('piston', 'Pistons'));
     typeSel.appendChild(option('rotary', 'Rotary (Wankel)'));
+    typeSel.appendChild(option('radial', 'Radial'));
     typeSel.value = spec.engineType;
     typeRow.title =
       'Pistons on a crank, or a Wankel: three-flanked rotors turning in trochoid housings on an eccentric ' +
       'shaft, each flank closing off a chamber that takes its four strokes over three turns of the shaft. ' +
       'Each rotor fires once every turn, as often as two cylinders of a four-stroke, through ports its ' +
-      'rotor uncovers in place of valves.';
+      'rotor uncovers in place of valves. Or a radial: its cylinders in a ring round the crank, each row\u2019s ' +
+      'pistons on one throw, a master rod on the pin and the rest on link rods pinned round its big end.';
     typeSel.addEventListener('change', () => {
       this.cb.onEngine(engineTypeChange(this.config.engine, typeSel.value as EngineType));
       this.rebuildAll();
@@ -760,6 +770,28 @@ export class Panel {
     rotorSel.addEventListener('change', () => {
       const n = Number(rotorSel.value);
       this.cb.onEngine({ cylinders: n, exhaustLayout: n === 1 ? 'open' : 'merged' });
+      this.syncLayoutOptions();
+      this.rebuildPipeList();
+      this.syncStats();
+    });
+
+    // A radial's cylinders: a row of an odd number, or two rows.
+    const radialRow = el('div', 'row', layout);
+    this.radialRow = radialRow;
+    el('label', '', radialRow).textContent = 'Cylinders';
+    const radialSel = el('select', '', radialRow) as HTMLSelectElement;
+    this.radialSel = radialSel;
+    for (const n of RADIAL_COUNTS) {
+      radialSel.appendChild(option(String(n), n > 9 ? `${n} \u00b7 two rows of ${n / 2}` : `${n} \u00b7 one row`));
+    }
+    radialSel.value = String(RADIAL_COUNTS.includes(spec.cylinders) ? spec.cylinders : 9);
+    radialRow.title =
+      'An odd number in a row, so firing every other cylinder round it fires them evenly: a row of nine ' +
+      '1-3-5-7-9-2-4-6-8. Two rows, one behind the other on throws half a turn apart, fire between each ' +
+      'other: the R-2800\u2019s eighteen 1-12-5-16-9-2-13-6-17-10-3-14-7-18-11-4-15-8. Fourteen or eighteen ' +
+      'cylinders are more than one core keeps up with: the desktop app runs them across its threads.';
+    radialSel.addEventListener('change', () => {
+      this.cb.onEngine({ cylinders: Number(radialSel.value), exhaustLayout: 'merged' });
       this.syncLayoutOptions();
       this.rebuildPipeList();
       this.syncStats();
@@ -788,7 +820,10 @@ export class Panel {
     this.twinWrap = multiWrap;
     this.pistonLayout.push(bankRow, perBankRow, multiWrap);
     const showMulti = () =>
-      multiWrap.classList.toggle('hidden', this.config.engine.cylinders < 2 || isRotary(this.config.engine));
+      multiWrap.classList.toggle(
+        'hidden',
+        this.config.engine.cylinders < 2 || isRotary(this.config.engine) || isRadial(this.config.engine),
+      );
 
     const setLayout = () => {
       const banks = Number(bankSel.value);
@@ -954,8 +989,8 @@ export class Panel {
       orderNote.textContent = problem ? `${problem} Firing as the layout does until it is.` : '';
       orderNote.classList.toggle('hidden', !problem);
       resetBtn.disabled = !eng.firingOrder && !eng.firingIntervals;
-      // A rotary's firing is its eccentric shaft's.
-      const one = eng.cylinders === 1 || isRotary(eng);
+      // A rotary's firing is its eccentric shaft's, and a radial's its master rods'.
+      const one = eng.cylinders === 1 || isRotary(eng) || isRadial(eng);
       for (const row of [orderRow, gapsRow, resetBtn.parentElement!]) row.classList.toggle('hidden', one);
     };
     showMulti();
@@ -1165,6 +1200,7 @@ export class Panel {
     // The rows only a piston engine has, and only a rotary, shown by `showType`.
     const pistonOnly: HTMLElement[] = [];
     const rotaryOnly: HTMLElement[] = [];
+    const radialOnly: HTMLElement[] = [];
     /** Every row added to `parent` while `build` runs, into `into`. */
     const rowsOf = (parent: HTMLElement, into: HTMLElement[], build: () => void) => {
       const before = parent.children.length;
@@ -1263,6 +1299,34 @@ export class Panel {
       'cycle so it does not change the speed, but it is as large as the gas torque and ' +
       'sets how unevenly the crank turns.';
     pistonOnly.push(...(Array.from(geo.children).slice(pistonGeometry) as HTMLElement[]));
+    // A radial's link rods, pinned round its master rod's big end.
+    rowsOf(geo, radialOnly, () => {
+      this.slider(geo, {
+        label: 'Link pin radius',
+        min: 0,
+        max: 0.1,
+        step: 0.001,
+        value: spec.linkPinRadius,
+        sync: () => this.config.engine.linkPinRadius,
+        format: (v) => (v > 0 ? `${(v * 1000).toFixed(0)} mm` : 'auto'),
+        onInput: (v) => this.cb.onEngine({ linkPinRadius: v }),
+      }).row.title =
+        'How far from the crankpin\u2019s centre each link rod is pinned to the master rod\u2019s big end. The ' +
+        'further out, the more each link-rod cylinder\u2019s stroke, compression and top dead centre differ ' +
+        'from the master\u2019s, and the more unevenly the row fires. Auto is a fifth of the master rod.';
+      this.slider(geo, {
+        label: 'Link rod length',
+        min: 0,
+        max: 0.5,
+        step: 0.001,
+        value: spec.linkRodLength,
+        sync: () => this.config.engine.linkRodLength,
+        format: (v) => (v > 0 ? `${(v * 1000).toFixed(0)} mm` : 'auto'),
+        onInput: (v) => this.cb.onEngine({ linkRodLength: v }),
+      }).row.title =
+        'Each link rod, pin to pin. Auto puts the link-rod pistons\u2019 tops, on the mean, as high as the ' +
+        'master\u2019s, so the row\u2019s compression is the master\u2019s on the mean.';
+    });
     this.slider(geo, {
       label: 'Flywheel inertia',
       min: 0.02,
@@ -1563,6 +1627,7 @@ export class Panel {
       const rotary = isRotary(this.config.engine);
       for (const row of pistonOnly) row.classList.toggle('hidden', rotary);
       for (const row of rotaryOnly) row.classList.toggle('hidden', !rotary);
+      for (const row of radialOnly) row.classList.toggle('hidden', !isRadial(this.config.engine));
     };
     showType();
     this.resyncers.push(showType);
@@ -1598,6 +1663,34 @@ export class Panel {
     };
     showTuned();
     this.refreshIntake = showTuned;
+
+    // A geared blower behind the throttle, as a radial's in its rear case.
+    this.blowerReadout = el('div', 'readout hidden', intake);
+    this.slider(intake, {
+      label: 'Blower gear',
+      min: 0,
+      max: 14,
+      step: 0.1,
+      value: spec.blowerRatio,
+      sync: () => this.config.engine.blowerRatio,
+      format: (v) => (v > 0 ? `${v.toFixed(1)}:1` : 'none'),
+      onInput: (v) => this.cb.onEngine({ blowerRatio: v }),
+    }).row.title =
+      'A centrifugal blower\u2019s impeller behind the throttle, geared to the crank: this many turns for each ' +
+      'of the crank\u2019s. Geared, its boost rises with the engine\u2019s speed, as the square of the ' +
+      'impeller\u2019s, and the power to turn it comes off the crank. The R-985\u2019s turns at 10:1.';
+    this.slider(intake, {
+      label: 'Impeller diameter',
+      min: 0,
+      max: 0.4,
+      step: 0.001,
+      value: spec.blowerDia,
+      sync: () => this.config.engine.blowerDia,
+      format: (v) => (v > 0 ? `${(v * 1000).toFixed(0)} mm` : 'auto'),
+      onInput: (v) => this.cb.onEngine({ blowerDia: v }),
+    }).row.title =
+      'The blower impeller\u2019s tip diameter: with the gear, its tip speed, which sets the pressure it makes. ' +
+      'Auto sizes it to make the boost target at the rev limit on a full throttle.';
     this.resyncers.push(showTuned);
     tuned.title =
       'The speed at which the runners ram the charge in hardest: where their quarter-wave ' +
@@ -2527,7 +2620,11 @@ export class Panel {
     this.rotorSel.value = String(Math.min(this.config.engine.cylinders, MAX_ROTORS));
     this.bankSel.value = hasTwoBanks(this.config.engine) ? '2' : '1';
     this.perBankSel.value = String(cylindersPerBank(this.config.engine));
-    this.twinWrap.classList.toggle('hidden', this.config.engine.cylinders < 2 || isRotary(this.config.engine));
+    if (RADIAL_COUNTS.includes(this.config.engine.cylinders)) this.radialSel.value = String(this.config.engine.cylinders);
+    this.twinWrap.classList.toggle(
+      'hidden',
+      this.config.engine.cylinders < 2 || isRotary(this.config.engine) || isRadial(this.config.engine),
+    );
     this.syncLayoutOptions();
     for (const r of this.resyncers) r();
     this.rebuildPipeList();
@@ -2544,9 +2641,13 @@ export class Panel {
     const n = eng.cylinders;
     const two = hasTwoBanks(eng);
     const rotary = isRotary(eng);
+    const radial = isRadial(eng);
     this.rotorRow.classList.toggle('hidden', !rotary);
-    for (const row of this.pistonLayout) row.classList.toggle('hidden', rotary || (row === this.twinWrap && n < 2));
-    if (rotary) {
+    this.radialRow.classList.toggle('hidden', !radial);
+    for (const row of this.pistonLayout) {
+      row.classList.toggle('hidden', rotary || radial || (row === this.twinWrap && n < 2));
+    }
+    if (rotary || radial) {
       this.syncFiring();
       return;
     }
@@ -3565,6 +3666,17 @@ export class Panel {
       this.camText = cams;
       this.camReadout.textContent = cams;
     }
+    // The blower's manifold pressure, as an aircraft's gauge reads it, its impeller's speed and its power.
+    const b = s.blower;
+    const blower = b
+      ? `Manifold ${((b.manifold + GAS.pAmb) / 3386.39).toFixed(1)} inHg · impeller ${formatRpm(b.impellerRpm)} rpm · ` +
+        `${(b.power / 745.7).toFixed(0)} hp to turn it`
+      : '';
+    if (blower !== this.blowerText) {
+      this.blowerText = blower;
+      this.blowerReadout.textContent = blower;
+      this.blowerReadout.classList.toggle('hidden', !b);
+    }
     // The open turbo menu's: the boost they all make, and this turbo's own speed and valves.
     const readout = this.turboMenuReadout;
     if (readout?.boost.isConnected) {
@@ -3870,6 +3982,13 @@ function firingNote(eng: EngineSpec): string {
   const layout = exhaustLayoutOf(eng);
   // Each rotor fires once a turn of the shaft, the rotors spread evenly through it.
   if (isRotary(eng)) return `fires every ${(360 / eng.cylinders).toFixed(0)}\u00b0 of the shaft`;
+  // Every other cylinder round each row, the link rods' a little off the even interval.
+  if (isRadial(eng)) {
+    const gaps = firingIntervalsOf(plan);
+    const least = Math.min(...gaps);
+    const most = Math.max(...gaps);
+    return `fires ${firingOrderOf(plan).join('-')}, every ${(720 / eng.cylinders).toFixed(1)}\u00b0 on a rod of its own; ${least.toFixed(1)}\u2013${most.toFixed(1)}\u00b0 on the link rods`;
+  }
   if (eng.cylinders === 2) {
     const fire = firingOffsetDeg(eng);
     return `fires ${fire.toFixed(0)}/${(720 - fire).toFixed(0)}`;

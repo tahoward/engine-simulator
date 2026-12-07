@@ -12,7 +12,7 @@
   throttle, the load, the launch's car and settings and the view are not undone. While typing in a field,
   the keys undo the text instead.
 - **Engine preset** loads a complete engine: its layout, firing order, sizes and a matching exhaust.
-  It starts idling in neutral, at 800 rpm, the Superquadro Mono's 1700 or the R26B's 2400, on a throttle opening found
+  It starts idling in neutral, at 800 rpm, the Superquadro Mono's 1700, the R26B's 2400 or the R-985's 650, on a throttle opening found
   for that engine. Open the
   throttle and add load to go from there.
 - **Layout → Banks** and **Cylinders per bank** change only the layout: one bank of 1 to 6 is an inline
@@ -27,6 +27,12 @@
   and timing** become its ports: each port's size, and where each opens and closes, in the shaft's degrees.
   Switching to a rotary starts it as a 13B, its ports timed as the 13B's are. See
   [The rotary](engine.md#the-rotary).
+- **Layout → Engine** chooses a radial too, and **Cylinders** how many: one row of 3, 5, 7 or 9, or two rows
+  of 5, 7 or 9. A radial has no banks, crank or firing order to set: each row fires every other cylinder
+  round itself. Its **Engine geometry** adds the link rods: **Link pin radius**, how far from the crankpin's
+  centre each is pinned to the master rod's big end, and **Link rod length**, each left on auto to be sized.
+  Fourteen or eighteen cylinders are more than one core keeps up with in a browser; the desktop app runs
+  them across its threads. See [The radial](engine.md#the-radial).
 - **Layout → Firing order** and **Firing intervals** set how the engine fires, as "1-5-3-6-2-4" and
   "180-270-180-90": the cylinders, numbered front to back alternating between the banks, and the crank
   degrees from each firing to the next, adding up to 720. Left empty, the layout's own, shown faintly;
@@ -160,6 +166,11 @@ speeding up its own flywheel, and the curve comes out close to what the engine m
 
 ## Intake
 
+- **Blower gear** puts a centrifugal blower behind the throttle, geared to turn this many times for each of
+  the crank's turns, as a radial's in its rear case: the R-985's turns at 10:1. **Impeller diameter** is its
+  tip's, and auto sizes it to make the boost target at the rev limit. The line above them reads the
+  manifold pressure in inches of mercury, the impeller's speed and the power it takes from the crank. See
+  [The geared blower](engine.md#the-geared-blower).
 - **Intake runner length** and **Intake runner bore** size each cylinder's runner from the plenum
   to its valve. At 0 they are sized for the engine: the bore from the valves, the length tuned to
   three quarters of the rev limit. Longer makes more low-rpm torque, shorter more high-rpm power.

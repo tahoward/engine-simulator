@@ -2,7 +2,7 @@
 //! second of audio. `cargo run --release -p engine-sim --example bench`.
 //!
 //! The presets come from `tests/fixtures/presets.json` (`npm run export:presets` in apps/web), so this
-//! measures exactly the engines the web app ships, each with the exhaust the app gives it. Each runs held at `BENCH_RPM` (6500 by default) at full throttle, the worst case for the solver,
+//! measures exactly the engines the web app ships, each with the exhaust the app gives it. Each runs held at `BENCH_RPM` (6500 by default), or just under its rev limit where that is lower, at full throttle, the worst case for the solver,
 //! at `BENCH_FS` Hz (48000), on `BENCH_THREADS` threads (1), warmed up for half a second, then
 //! timed over `BENCH_SECONDS` (3) and reported as the best of `BENCH_REPEATS` (3): the work is
 //! deterministic, so anything slower than the fastest run is the rest of the machine. `BENCH_CELL`
@@ -55,7 +55,7 @@ fn main() {
             continue;
         }
         let mut cfg = p.config.clone();
-        cfg.engine.rpm = rpm;
+        cfg.engine.rpm = rpm.min(cfg.engine.rev_limit - 100.0);
         cfg.engine.throttle = 1.0;
         cfg.engine.free_running = false;
         if let Some(cell) = cell {

@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::exhaust_graph::ExhaustGraph;
 use crate::listener::{SoundSources, Vec3};
 use crate::math::{self, PI};
+use crate::radial::{RADIAL_ROW_PITCH, RADIAL_SINGLE, RADIAL_TWIN, radial_firing_plan, radial_row, radial_rows};
 use crate::room::Room;
 
 /// Shape of one length of exhaust plumbing.
@@ -111,6 +112,9 @@ pub enum EngineType {
     /// A Wankel: a three-flanked rotor turning on an eccentric shaft in a trochoid housing, each flank's
     /// chamber taking its four strokes over three turns of the shaft.
     Rotary,
+    /// Pistons round a crank in a ring, one or two rows of them, each row's on one throw: a master rod
+    /// and the link rods pinned to its big end. See `is_radial`.
+    Radial,
 }
 
 /// What the engine burns, and so how it lights its charge. See `Fuel::lhv`.
@@ -238,6 +242,11 @@ pub struct EngineSpec {
     pub rotor_radius: f64,
     pub eccentricity: f64,
     pub rotor_width: f64,
+    /// A radial's link rods: how far from the crankpin's centre each is pinned to the master rod's big
+    /// end, and its length, pin to pin, m. 0 for each to be sized: see `link_pin_radius_of` and
+    /// `link_rod_length_of`.
+    pub link_pin_radius: f64,
+    pub link_rod_length: f64,
 
     // --- Valves ---
     pub ex_valve_dia: f64,
@@ -311,6 +320,12 @@ pub struct EngineSpec {
     pub blow_off: BlowOff,
     pub turbo_noise: f64,
 
+    // --- Geared blower ---
+    /// Turns of a centrifugal blower's impeller for each of the crank's, 0 for no blower; and its
+    /// impeller's tip diameter, m, 0 for it to be sized: see `blower.rs`.
+    pub blower_ratio: f64,
+    pub blower_dia: f64,
+
     // --- Operating point ---
     pub rpm: f64,
     pub rev_limit: f64,
@@ -357,6 +372,8 @@ impl Default for EngineSpec {
             rotor_radius: 0.105,
             eccentricity: 0.015,
             rotor_width: 0.08,
+            link_pin_radius: 0.0,
+            link_rod_length: 0.0,
 
             ex_valve_dia: 0.034,
             ex_valve_count: 1.0,
@@ -422,6 +439,8 @@ impl Default for EngineSpec {
             intercooler: 0.7,
             blow_off: BlowOff::Atmospheric,
             turbo_noise: 1.0,
+            blower_ratio: 0.0,
+            blower_dia: 0.0,
 
             rpm: 3200.0,
             rev_limit: 7000.0,
@@ -583,6 +602,24 @@ pub struct EngineSnapshot {
     /// The turbocharger's state, on a turbocharged engine only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turbo: Option<TurboSnapshot>,
+    /// The geared blower's state, on an engine with one only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blower: Option<BlowerSnapshot>,
+}
+
+/// A geared blower's state, sent with each snapshot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlowerSnapshot {
+    /// Plenum pressure, gauge, Pa.
+    pub manifold: f64,
+    /// The impeller's speed, rev/min.
+    pub impeller_rpm: f64,
+    /// The pressure rise it makes, Pa, and the power it takes from the crank, W.
+    pub rise: f64,
+    pub power: f64,
+    /// Its rotating stall's amplitude, 0 to 1.
+    pub stall: f64,
 }
 
 /// A turbocharger's state, sent with each snapshot.
@@ -803,6 +840,12 @@ pub fn displacement(spec: &EngineSpec) -> f64 {
 /// 1080-degree cycle from the firing top dead centre; `chamber_spec` turns them into the chambers'.
 pub fn is_rotary(spec: &EngineSpec) -> bool {
     spec.engine_type == EngineType::Rotary
+}
+
+/// Whether the engine is a radial: its cylinders in a ring round the crank, every row's on one throw, a
+/// master rod and link rods on each. See `radial.rs`.
+pub fn is_radial(spec: &EngineSpec) -> bool {
+    spec.engine_type == EngineType::Radial
 }
 
 /// The chambers a rotor's flanks close off.
@@ -1318,6 +1361,7 @@ fn pin_offsets(crank: &PinCrank, v_angle: f64) -> Vec<f64> {
 /// Whether the engine has two banks of cylinders: a V or a flat engine, with an even count and a vee.
 pub fn has_two_banks(spec: &EngineSpec) -> bool {
     !is_rotary(spec)
+        && !is_radial(spec)
         && spec.v_angle > 0.0 && spec.cylinders >= 2 && spec.cylinders.is_multiple_of(2)
 }
 
@@ -1331,6 +1375,9 @@ pub fn cylinders_per_bank(spec: &EngineSpec) -> u32 {
 pub fn valid_layout(spec: &EngineSpec) -> bool {
     if is_rotary(spec) {
         return (1..=MAX_ROTORS).contains(&spec.cylinders);
+    }
+    if is_radial(spec) {
+        return RADIAL_SINGLE.contains(&spec.cylinders) || RADIAL_TWIN.contains(&spec.cylinders);
     }
     (1..=6).contains(&cylinders_per_bank(spec))
 }
@@ -1402,6 +1449,9 @@ fn doubled_inline(inline: &[f64], v_angle: f64) -> FiringPlan {
 
 /// The layout's own firing plan, from real engines' cranks, before any firing order the spec sets.
 pub fn default_firing_plan(spec: &EngineSpec) -> FiringPlan {
+    if is_radial(spec) {
+        return radial_firing_plan(spec);
+    }
     if is_rotary(spec) {
         // Each rotor on a lobe of its own, by the shaft angle its first chamber fires at.
         let n = spec.cylinders.clamp(1, MAX_ROTORS) as usize;
@@ -1512,8 +1562,8 @@ pub fn custom_offsets(spec: &EngineSpec, default: &FiringPlan) -> Option<Vec<f64
 /// Which firings happen when: the layout's own plan, or the spec's firing order and intervals on it.
 pub fn firing_plan(spec: &EngineSpec) -> FiringPlan {
     let default = default_firing_plan(spec);
-    // A rotary's firing is its eccentric shaft's, and nothing else.
-    if is_rotary(spec) {
+    // A rotary's firing is its eccentric shaft's, and a radial's its master rods', and nothing else.
+    if is_rotary(spec) || is_radial(spec) {
         return default;
     }
     match custom_offsets(spec, &default) {
@@ -1534,15 +1584,21 @@ pub struct CrankPin {
 
 /// Which side of the engine a cylinder physically sits on: 0 or 1 in a V, 0 otherwise.
 pub fn physical_bank(spec: &EngineSpec, cylinder: usize) -> u32 {
-    if !(spec.v_angle > 0.0) {
+    if !(spec.v_angle > 0.0) || is_radial(spec) {
         return 0;
     }
     firing_plan(spec).banks.get(cylinder).copied().unwrap_or(0)
 }
 
+/// Which head `cylinder` is under, as the casing's surfaces count them: its bank's, or on a radial, whose
+/// every cylinder has one of its own, its own.
+pub fn head_of(spec: &EngineSpec, cylinder: usize) -> u32 {
+    if is_radial(spec) { cylinder as u32 } else { physical_bank(spec, cylinder) }
+}
+
 /// How many physical banks the engine has: 2 for a V, 1 otherwise.
 pub fn physical_bank_count(spec: &EngineSpec) -> u32 {
-    if spec.v_angle > 0.0 { firing_plan(spec).bank_count } else { 1 }
+    if spec.v_angle > 0.0 && !is_radial(spec) { firing_plan(spec).bank_count } else { 1 }
 }
 
 /// How far apart along the crank the cylinders sharing a throw sit, m: a rod's width, so their rods run
@@ -1552,6 +1608,15 @@ pub const ROD_STAGGER: f64 = 0.016;
 /// Where `cylinder` sits along the crank, m, the engine centred on the origin: at its throw, and on a
 /// throw it shares, staggered from the other cylinders on it by `ROD_STAGGER`.
 pub fn cylinder_z(spec: &EngineSpec, cylinder: usize) -> f64 {
+    // A radial's row all in one plane, the master rod's and the link rods' big ends side by side on the
+    // pin; a twin row's rear row behind its front.
+    if is_radial(spec) {
+        if radial_rows(spec) < 2 {
+            return 0.0;
+        }
+        let half = cylinder_spacing(spec) / 2.0;
+        return if radial_row(spec, cylinder) == 0 { half } else { -half };
+    }
     let pins = crank_pins(spec);
     let index = pins.iter().position(|p| p.cylinders.contains(&cylinder)).unwrap_or(0);
     let along = (index as f64 - (pins.len() as f64 - 1.0) / 2.0) * cylinder_spacing(spec);
@@ -1570,6 +1635,9 @@ pub const ROTOR_HOUSING_GAP: f64 = 0.06;
 
 /// Centre-to-centre spacing of the crank pins along the crankshaft, m: on a rotary, of its rotors.
 pub fn cylinder_spacing(spec: &EngineSpec) -> f64 {
+    if is_radial(spec) {
+        return RADIAL_ROW_PITCH * spec.bore;
+    }
     if is_rotary(spec) {
         return spec.rotor_width + ROTOR_HOUSING_GAP;
     }
@@ -1580,6 +1648,18 @@ pub fn cylinder_spacing(spec: &EngineSpec) -> f64 {
 }
 
 pub fn crank_pins(spec: &EngineSpec) -> Vec<CrankPin> {
+    // A radial's row on one throw, a twin row's two half a turn apart.
+    if is_radial(spec) {
+        let rows = radial_rows(spec) as usize;
+        let n = spec.cylinders as usize;
+        return (0..rows)
+            .map(|row| {
+                let cylinders: Vec<usize> = (row..n).step_by(rows).collect();
+                let angle = 180.0 * row as f64;
+                CrankPin { angle_deg: angle, angles: vec![angle; cylinders.len()], cylinders }
+            })
+            .collect();
+    }
     let plan = firing_plan(spec);
     let mut pins: Vec<CrankPin> = Vec::new();
     let mut taken: Vec<bool> = vec![false; plan.offsets.len()];
