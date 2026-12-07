@@ -6,9 +6,10 @@
 
 use crate::math::{self, PI};
 use crate::spec::{
-    EngineSpec, PipeSegment, clearance_volume, cylinder_z, firing_plan, is_rotary, physical_bank,
+    EngineSpec, PipeSegment, clearance_volume, cylinder_z, firing_plan, is_radial, is_rotary, physical_bank,
     physical_bank_count,
 };
+use crate::radial::cylinder_angle;
 
 pub type Vec3 = [f64; 3];
 
@@ -22,6 +23,9 @@ pub fn exhaust_port_of(spec: &EngineSpec, cylinder: usize) -> Port {
     if is_rotary(spec) {
         return rotor_port(spec, cylinder, ROTOR_EXHAUST_PORT);
     }
+    if is_radial(spec) {
+        return radial_port(spec, cylinder, -1.0);
+    }
     let plan = firing_plan(spec);
     let z = cylinder_z(spec, cylinder);
 
@@ -29,9 +33,7 @@ pub fn exhaust_port_of(spec: &EngineSpec, cylinder: usize) -> Port {
     let bank_rotation = if plan.banks.get(cylinder).copied().unwrap_or(0) == 0 { 0.0 } else { -spec.v_angle * deg };
     let rot = bank_rotation + if plan.bank_count > 1 { (spec.v_angle / 2.0) * deg } else { 0.0 };
 
-    let crown_offset = spec.bore * 0.34;
-    let bore_area = (PI * spec.bore * spec.bore) / 4.0;
-    let deck_y = spec.stroke / 2.0 + spec.rod_length + crown_offset + clearance_volume(spec) / bore_area;
+    let deck_y = deck_height(spec);
     let head_height = spec.bore * 0.52;
 
     let side = if physical_bank_count(spec) > 1 && physical_bank(spec, cylinder) == 0 { -1.0 } else { 1.0 };
@@ -41,6 +43,26 @@ pub fn exhaust_port_of(spec: &EngineSpec, cylinder: usize) -> Port {
     let py = deck_y + head_height * 0.45;
     // Straight out of the side of the head, square to it.
     Port { position: [px * c - py * s, px * s + py * c, z], direction: [side * c, side * s, 0.0] }
+}
+
+/// A radial cylinder's port on the face of its head, `toward` -1 the front of the engine, where its
+/// exhaust is, and 1 the back, where its intake is: up the cylinder's axis, turned round the crank to where
+/// the cylinder points, and pointing straight forward or back along the crank.
+pub fn radial_port(spec: &EngineSpec, cylinder: usize, toward: f64) -> Port {
+    let turn = cylinder_angle(spec, cylinder) * (PI / 180.0);
+    let up = deck_height(spec) + spec.bore * 0.52 * 0.45;
+    let z = cylinder_z(spec, cylinder) + toward * spec.bore * RADIAL_PORT_SET;
+    Port { position: [up * math::sin(turn), up * math::cos(turn), z], direction: [0.0, 0.0, toward] }
+}
+
+/// How far ahead of or behind its cylinder's axis a radial's port is on its head, in bores.
+pub const RADIAL_PORT_SET: f64 = 0.6;
+
+/// The crank's centre to the top of the bore, m: the master's, which every cylinder of a radial shares.
+pub fn deck_height(spec: &EngineSpec) -> f64 {
+    let crown_offset = spec.bore * 0.34;
+    let bore_area = (PI * spec.bore * spec.bore) / 4.0;
+    spec.stroke / 2.0 + spec.rod_length + crown_offset + clearance_volume(spec) / bore_area
 }
 
 /// Where round a rotary's housing its peripheral ports are, as the trochoid's parameter `alpha`, degrees:

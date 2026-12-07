@@ -961,6 +961,98 @@ sizes and the intake are estimated. So much overlap fills its intake with exhaus
 throttle, so it idles high and uneven, round 2400 rpm and wandering 250 either side, as a
 peripheral-port racing rotary does.
 
+## The radial
+
+A [radial](glossary.md#radial-engine)'s cylinders stand in a ring round the crank: one row of 3, 5,
+7 or 9, or two rows of 5, 7 or 9, one behind the other. Each row's pistons all work one throw.
+
+**One rod of each row is the master; the rest are link rods.** The
+[master rod](glossary.md#master-rod)'s big end is on the crankpin, as any rod's is. Every other
+cylinder's [link rod](glossary.md#link-rod) is pinned to a boss on that big end, a radius `R` from
+the crankpin's centre. Work in the row's own frame, seen from the rear, with the master's axis
+straight up and the crank turned `theta` clockwise from the master's top dead centre. Then:
+
+```
+C = r (sin theta, cos theta)                  the crankpin, r half the stroke
+u = (P - C) / L                               the master rod, from the pin to its wrist pin P
+Q = C + R Rot(beta) u                         a link pin, beta round the big end from the rod's line
+s = Q.e + sqrt(l^2 - (Q.n)^2)                 the link piston, along its own axis e, beta round
+```
+
+Here `l` is the link rod's length and `n` is square to the cylinder's axis. The piston's speed and
+acceleration with the crank's angle come from `C`'s and `u`'s derivatives. So the cylinder's
+volume and how fast it changes, and the force it takes to move the piston, follow exactly, as they
+do from the slider crank for any other cylinder.
+
+**A link-rod cylinder is a little different from the master.**
+
+- Its piston reaches its top a degree or two off where its cylinder points. The model finds that
+  point by Newton's method on the piston's speed.
+- Its stroke and how high its piston rises are its own too.
+- Every barrel stands the same distance out from the crank, so each link-rod cylinder has its own
+  clearance and compression ratio under a head as high as the master's.
+
+Left to be sized, the link pins sit a fifth of the master rod's length from the crankpin's centre.
+The link rods are cut so their pistons' tops are, on the mean, as high as the master's.
+
+Each cylinder's own angle is measured from its own top dead centre. The spark and the burn follow
+it, as a compensated magneto's do. The cam ring's lobes are evenly spaced, so a link-rod cylinder's
+valves are timed by its offset from where its top would be on a rod of its own.
+
+**Every row fires every other cylinder round itself.** With an odd count, that fires the row
+evenly, one cylinder every `720 / n` degrees, give or take each link rod's offset: a row of nine
+fires 1-3-5-7-9-2-4-6-8. On a twin row, the two throws are half a turn apart. The front row is
+turned half a cylinder's pitch round from the rear, and it fires on whichever turn puts its
+firings between the rear row's. On fourteen cylinders that gives 1-10-5-14-9-4-13-8-3-12-7-2-11-6.
+On eighteen it gives the R-2800's 1-12-5-16-9-2-13-6-17-10-3-14-7-18-11-4-15-8.
+
+**Its exhaust is a collector ring.** Each cylinder's stub runs forward from its port into a ring
+round the nose. The ring comes in two halves, each running from the top round one side to an outlet
+at the bottom, where the tail pipe leaves. Each length of ring is the chord from one stub to the
+next, and each half widens as it gathers its cylinders. A cylinder's pulse reaches the outlet by
+its own way round. The firing goes once round the ring each turn, so the turn's own order beats
+with the firing, and the sideband below the firing order is nearly as strong as the firing itself.
+
+**Its intake is a diffuser ring.** The plenum is a ring round the back of the crankcase, its zones
+joined end to end round it. A pipe runs from the ring out to each cylinder's intake port, from
+where that cylinder sits round the ring. The throttle, or a blower's
+[impeller](glossary.md#impeller), feeds the ring at the bottom.
+
+**Its mechanical noise is a head on every cylinder.** Each cylinder's valve gear sounds from its own
+head, and each row's [cam ring](glossary.md#cam-ring) is its timing drive.
+
+## The geared blower
+
+A [blower](glossary.md#blower) is a centrifugal compressor turned by the crank through a fixed gear,
+`blowerRatio` turns for each of the crank's. Any engine can have one. It sits behind the throttle,
+as a radial's does in its rear case:
+
+```
+air -> throttle -> eye -> impeller (crank x ratio) -> plenum -> runners
+```
+
+The impeller is the turbo's compressor wheel: the same Moore-Greitzer characteristic, rotating
+stall and lag. Its speed is the crank's times the gear rather than a turbine's. It draws from the
+eye, the small volume between the throttle and the impeller. At a given speed it makes the same
+pressure ratio of whatever it draws, so its pressure rise and its choke flow go as the eye's
+density. Shut the throttle and it starves: it passes less and makes less.
+
+Its speed lines are flattened, as a blower with a vaned diffuser's are, so it does not surge on a
+part throttle. Geared, its pressure rise grows as the square of the engine's speed.
+
+The work it does on the air comes off the crank, along with its windage and its gears' loss, and
+its impeller's inertia, times the gear ratio squared, adds to the crank's. What it radiates
+through the intake is its whine, at the impeller's blade-pass frequency and its harmonic, and the
+turbulence of a flow that has broken down through it. Left to be sized, the impeller's tip
+diameter is what makes `boostTarget` at the rev limit on a full throttle.
+
+The R-985's impeller turns at ten times the crank. Its diameter and the intake pipes are tuned for
+the real engine's rated 36.5 inHg in the manifold at 2300 rpm.
+
+- Held at 2300 rpm, it makes 468 hp at 36.9 inHg, of which the blower takes 25 hp to turn it.
+- On the dyno's pull, it makes 455 hp at 2270.
+- The real engine is rated at 450 hp.
+
 ## Sources
 
 - Cylinder model, Wiebe burn, valve flow and cycle-to-cycle variation:

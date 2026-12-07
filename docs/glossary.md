@@ -467,6 +467,55 @@ apexes sweep across it: it opens early and wide, for power at high speed and a r
 port is in the housings beside the rotor, uncovered by its flank, and opens later and more gently.
 [Wikipedia](https://en.wikipedia.org/wiki/Wankel_engine#Engine_design)
 
+### Radial engine
+
+An engine whose cylinders stand in a ring round the crank, each row's pistons on one throw: one row of
+an odd number, so firing every other cylinder round it fires them evenly, or two or more rows one
+behind the other. Air-cooled, its finned cylinders standing in the airflow, it powered most aircraft of
+the 1920s to the 1950s.
+[Wikipedia](https://en.wikipedia.org/wiki/Radial_engine)
+
+### Master rod
+
+The one connecting rod of a radial's row whose big end is on the crankpin. Its big end carries a ring of
+bosses that the row's link rods are pinned to.
+
+### Link rod
+
+An articulated connecting rod: one of a radial's rods, pinned to the master rod's big end rather than
+riding the crankpin. Its pin swings round the crankpin with the master rod, so its piston does not move
+quite as the master's does: it reaches its top a little off where its cylinder points, with a slightly
+different stroke.
+[Wikipedia](https://en.wikipedia.org/wiki/Connecting_rod#Master-and-slave_rods)
+
+### Cam ring
+
+A radial's camshaft: a ring round the crank, turned by gears at a fraction of the crank's speed, with
+lobes that work every cylinder's pushrods in turn.
+
+### Collector ring
+
+A radial's exhaust manifold: a ring round the front of the engine that every cylinder's stub feeds,
+leaving by one or two outlets.
+
+### Blower
+
+A supercharger. Here, a centrifugal one geared to the crank, so it turns at a fixed multiple of the
+engine's speed, behind the throttle, as most aircraft engines' are. It is driven by the crank rather than
+by the exhaust, as a turbocharger is, so its boost rises with the engine's speed rather than with its
+exhaust flow.
+[Wikipedia](https://en.wikipedia.org/wiki/Supercharger)
+
+### Impeller
+
+A centrifugal compressor's bladed wheel: air enters at its eye, by its axis, and its vanes fling it out
+into a diffuser round its rim, where its speed becomes pressure.
+
+### Manifold pressure
+
+The absolute pressure in the intake behind the throttle, which an aircraft engine's gauge reads in inches
+of mercury: 29.92 inHg is the atmosphere at sea level, and above it, boost.
+
 ### Valve overlap
 
 The part of the cycle, around TDC between exhaust and intake strokes, when both valves are briefly

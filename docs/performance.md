@@ -49,6 +49,12 @@ Speed matters less than what the engine is made of — cylinders, junctions and 
 to 6500 rpm every preset costs at most 4 points more, the most on the 2GR V6 and the turbocharged
 RB26.
 
+Each preset is held at 6500 rpm, or just under its rev limit where that is lower: the R-985 at 2400.
+Its nine cylinders, its ring's junctions and its blower cost about nine tenths of what the LT6 does,
+natively and in Wasm. A twin-row radial costs about one and a half times the nine for fourteen
+cylinders, and nearly twice for eighteen, which is more than one core keeps up with: the desktop app
+runs it across its threads.
+
 The Cummins 6CT is held there far past its governed speed, so it turns with no fuel; the gas costs the
 same to solve whatever it carries.
 

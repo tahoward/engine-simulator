@@ -7,7 +7,7 @@
  * bore.
  */
 
-import { sharedHead } from './geometry.js';
+import { deckHeight, sharedHead } from './geometry.js';
 import {
   type EngineSpec,
   type PipeSegment,
@@ -17,6 +17,7 @@ import {
   cylinderZ,
   displacement,
   intakeRunnerOf,
+  isRadial,
   isRotary,
   makeSegment,
   physicalBankCount,
@@ -45,7 +46,18 @@ function totalDisplacement(spec: EngineSpec): number {
  * simulation is told this (`solvedPlenum`), and splits dual plenums by bank (`plenum_count_of`).
  */
 export function plenumCountOf(spec: EngineSpec): number {
-  return spec.dualPlenum && physicalBankCount(spec) > 1 && !sharedHead(spec) ? 2 : 1;
+  return spec.dualPlenum && physicalBankCount(spec) > 1 && !sharedHead(spec) && !(spec.blowerRatio > 0) ? 2 : 1;
+}
+
+/** A radial's diffuser ring, round the back of its crankcase behind the cylinders, as a share of the deck's height above the crank. */
+export const DIFFUSER_SHARE = 0.5;
+
+/** Where round a radial's diffuser its throttle, or its blower's eye, feeds it, clockwise from the top seen from the rear, deg. */
+export const RING_INLET = 180;
+
+/** The radius of a radial's diffuser ring, m, through the middle of its section (`diffuser_radius` in `plenum.rs`). */
+export function diffuserRadius(spec: EngineSpec): number {
+  return DIFFUSER_SHARE * deckHeight(spec);
 }
 
 /**
@@ -72,7 +84,9 @@ export function plenumShapeOf(spec: EngineSpec): PlenumShape {
   const taper = Math.min(Math.max(spec.plenumTaper, 0), 0.8);
   const span = runnerSpanOf(spec);
   let length = Math.max(spec.plenumLength, span);
-  if (!(spec.plenumLength > 0)) {
+  // A radial's diffuser, round the back of its crankcase: as long as it is round.
+  if (isRadial(spec)) length = 2 * Math.PI * diffuserRadius(spec);
+  else if (!(spec.plenumLength > 0)) {
     const spacing = cylinderSpacing(spec);
     // A rotary's block is its housings, a rotor's pitch each.
     const end = isRotary(spec) ? spacing : Math.max(spacing, spec.bore * 1.3);
@@ -95,6 +109,7 @@ export function plenumShapeOf(spec: EngineSpec): PlenumShape {
  * far side of the first's flared mouth to the far side of the last's.
  */
 export function runnerSpanOf(spec: EngineSpec): number {
+  if (isRadial(spec)) return 2 * Math.PI * diffuserRadius(spec);
   const reach = Math.max(0, ...Array.from({ length: spec.cylinders }, (_, c) => Math.abs(cylinderZ(spec, c))));
   return 2 * (reach + (1.5 * intakeRunnerOf(spec).diameter) / 2 + PLENUM_ROUNDING + 0.006);
 }

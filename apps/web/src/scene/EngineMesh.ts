@@ -36,6 +36,7 @@ import {
   physicalBank,
   physicalBankCount,
   pistonPosition,
+  isRadial,
   isRotary,
 } from '../model/spec.js';
 import {
@@ -57,6 +58,7 @@ import {
   sharedHead,
 } from '../model/geometry.js';
 import { valveLift } from '../model/cam.js';
+import { RadialMesh } from './RadialMesh.js';
 import { RotaryMesh } from './RotaryMesh.js';
 
 const STEEL = { color: 0x8d949e, metalness: 0.92, roughness: 0.34 };
@@ -189,6 +191,8 @@ export class EngineMesh {
   private readonly cyls: CylinderMesh[] = [];
   /** A rotary's rotors, housings and shaft, in place of all the rest. */
   private rotary: RotaryMesh | null = null;
+  /** A radial's cylinders, rods and crank, in place of all the rest. */
+  private radial: RadialMesh | null = null;
 
   private deckY = 0;
   private crownOffset = 0;
@@ -237,6 +241,11 @@ export class EngineMesh {
       this.group.remove(this.rotary.group);
       this.rotary = null;
     }
+    if (this.radial) {
+      this.radial.dispose();
+      this.group.remove(this.radial.group);
+      this.radial = null;
+    }
     this.group.rotation.z = 0;
 
     const plan = firingPlan(this.spec);
@@ -244,6 +253,12 @@ export class EngineMesh {
       this.rotary = new RotaryMesh(this.spec);
       this.group.add(this.rotary.group);
       this.update(plan.offsets.map((o) => ({ crankAngle: (1080 - o) % 1080 })), []);
+      return;
+    }
+    if (isRadial(this.spec)) {
+      this.radial = new RadialMesh(this.spec);
+      this.group.add(this.radial.group);
+      this.update(plan.offsets.map((o) => ({ crankAngle: (720 - o) % 720 })), []);
       return;
     }
     const pins = crankPins(this.spec);
@@ -891,6 +906,8 @@ export class EngineMesh {
       spec.rotorRadius !== this.spec.rotorRadius ||
       spec.eccentricity !== this.spec.eccentricity ||
       spec.rotorWidth !== this.spec.rotorWidth ||
+      spec.linkPinRadius !== this.spec.linkPinRadius ||
+      spec.linkRodLength !== this.spec.linkRodLength ||
       spec.bore !== this.spec.bore ||
       spec.stroke !== this.spec.stroke ||
       spec.rodLength !== this.spec.rodLength ||
@@ -922,6 +939,10 @@ export class EngineMesh {
   update(banks: Array<Pick<BankSnapshot, 'crankAngle'>>, burnGlow: number[]): void {
     if (this.rotary) {
       this.rotary.update(banks, burnGlow);
+      return;
+    }
+    if (this.radial) {
+      this.radial.update(banks, burnGlow);
       return;
     }
     const s = this.spec;
@@ -1051,12 +1072,18 @@ export class EngineMesh {
   highCam = false;
 
   get bankCount(): number {
+    if (this.radial) return this.radial.cylinderCount;
     return this.rotary ? this.rotary.rotorCount : this.cyls.length;
   }
 
   /** A rotary's rotors as drawn, for tests; `null` for a piston engine. */
   get rotors(): RotaryMesh | null {
     return this.rotary;
+  }
+
+  /** A radial's cylinders as drawn, for tests; `null` for any other engine. */
+  get radialCylinders(): RadialMesh | null {
+    return this.radial;
   }
 
   /**

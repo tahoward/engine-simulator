@@ -30,8 +30,10 @@ to come back. No setting is just mapped to a tone.
 ## What it does
 
 - **Every common engine layout**: a single, a parallel twin or V-twin, inline three, four, five and
-  six, a 60° V6, [crossplane](glossary.md#crossplane-and-flatplane-cranks) and flatplane V8s, and flat-four and flat-six [boxers](glossary.md#boxer). Each one has its
-  real [firing order](glossary.md#firing-order) and crankshaft.
+  six, a 60° V6, [crossplane](glossary.md#crossplane-and-flatplane-cranks) and flatplane V8s, and flat-four and flat-six [boxers](glossary.md#boxer), a
+  four-rotor [Wankel](glossary.md#wankel-engine), and [radials](glossary.md#radial-engine) of one row or
+  two, on master and link rods, with a blower geared to the crank. Each one has its real
+  [firing order](glossary.md#firing-order) and crankshaft.
 - **An exhaust you build.** Move, turn and bend pipes. Make them wider or narrower. Draw new pipes
   from an exhaust port, a junction or the open end of a pipe, and join them together or onto the side
   of another pipe. The simulator solves exactly what you draw.

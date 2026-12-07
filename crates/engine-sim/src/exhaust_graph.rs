@@ -10,10 +10,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Vec3, distance, exhaust_port_of, sweep_end, turn_between_dirs};
+use crate::radial::cylinder_angle;
 use crate::math;
 use crate::spec::{
     BlowOff, EngineSpec, ExhaustLayout, PipeSegment, SegmentKind, SegmentPartial, collector_groups, copy_segment, crank_pins,
-    cylinder_spacing, exhaust_layout_of, make_segment, physical_bank, segment_diameter,
+    cylinder_spacing, exhaust_layout_of, is_radial, make_segment, physical_bank, segment_diameter,
 };
 
 /// What feeds a duct's inlet.
@@ -41,6 +42,8 @@ pub enum DuctRole {
     Manifold,
     Downpipe,
     Collector,
+    /// A length of a radial's collector ring, from one cylinder's stub to the next's.
+    Ring,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -305,6 +308,10 @@ pub fn compile_layout(spec: &EngineSpec, pipe: &[PipeSegment], collector: &[Pipe
         segs
     };
 
+    if is_radial(spec) && groups.iter().any(|&g| g >= 0) {
+        return compile_ring(spec, runner_dia, &gathering, &collector_after);
+    }
+
     let mut runner_to: Vec<Option<String>> = vec![None; groups.len()];
     let mut runner_segments: Vec<Option<Vec<PipeSegment>>> = vec![None; groups.len()];
     let stub = || vec![pipe_segment(MANIFOLD_STUB, runner_dia)];
@@ -491,6 +498,172 @@ pub fn compile_layout(spec: &EngineSpec, pipe: &[PipeSegment], collector: &[Pipe
         duct.role = Some(role);
         ducts.push(duct);
     }
+    ducts.extend(tail);
+    ExhaustGraph { ducts, turbos: Vec::new() }
+}
+
+/// How far ahead of the front row's exhaust ports a radial's collector ring runs, m: the stub each
+/// cylinder feeds it through.
+pub const RING_STUB: f64 = 0.1;
+
+/// Where round a radial the collector ring's outlet is, clockwise from the top seen from the rear, deg: at
+/// the bottom, where its tail pipe leaves it.
+pub const RING_OUTLET: f64 = 180.0;
+
+/// Which way a radial's tail pipe leaves the collector ring's outlet: down and back under the engine.
+const RING_TAIL: Vec3 = [0.0, -0.5, 0.866];
+
+/// How much of each length of a radial's collector ring, at each end, runs the ring's way round there, as a
+/// share of the length: the rest is straight between, and it bends from one to the other.
+const RING_BEND: f64 = 0.2;
+
+/// The collector ring round the front of a radial: each cylinder's stub forward from its port into the
+/// ring, and the ring in two halves, each from the top round its side to the outlet at the bottom, where
+/// the halves meet and the tail pipe leaves. Each half grows as it gathers its cylinders; each length of it
+/// is the chord from one stub to the next.
+fn compile_ring(
+    spec: &EngineSpec,
+    runner_dia: f64,
+    gathering: &dyn Fn(f64) -> f64,
+    collector_after: &dyn Fn(f64) -> Vec<PipeSegment>,
+) -> ExhaustGraph {
+    let n = spec.cylinders as usize;
+    let ports: Vec<Vec3> = (0..n).map(|c| exhaust_port_of(spec, c).position).collect();
+    let front = ports.iter().fold(f64::INFINITY, |m, p| math::min(m, p[2]));
+    let ring_z = front - RING_STUB;
+    let radius = math::hypot(&[ports[0][0], ports[0][1]]);
+    let at = |deg: f64| -> Vec3 {
+        let a = deg * (std::f64::consts::PI / 180.0);
+        [radius * math::sin(a), radius * math::cos(a), ring_z]
+    };
+    let outlet = at(RING_OUTLET);
+    let wrap = |deg: f64| ((deg % 360.0) + 360.0) % 360.0;
+    let round = |c: usize| wrap(cylinder_angle(spec, c) - RING_OUTLET);
+    // Each half, the cylinder farthest from the outlet first; a cylinder at the outlet joins it straight.
+    let mut halves: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
+    let mut at_outlet: Vec<usize> = Vec::new();
+    for c in 0..n {
+        let u = round(c);
+        if u < 1e-9 || u > 360.0 - 1e-9 {
+            at_outlet.push(c);
+        } else if u <= 180.0 {
+            halves[0].push(c);
+        } else {
+            halves[1].push(c);
+        }
+    }
+    halves[0].sort_by(|&a, &b| round(b).partial_cmp(&round(a)).unwrap());
+    halves[1].sort_by(|&a, &b| round(a).partial_cmp(&round(b)).unwrap());
+
+    let forward: Vec3 = [0.0, 0.0, -1.0];
+    let unit = |a: Vec3, b: Vec3| -> Vec3 {
+        let d = distance(a, b);
+        [(b[0] - a[0]) / d, (b[1] - a[1]) / d, (b[2] - a[2]) / d]
+    };
+    let pipe = |length: f64, d_in: f64, d_out: f64, (yaw, pitch): (f64, f64)| {
+        make_segment(SegmentPartial {
+            kind: Some(SegmentKind::Pipe),
+            length: Some(length),
+            d_in: Some(d_in),
+            d_out: Some(d_out),
+            yaw: Some(yaw),
+            pitch: Some(pitch),
+            ..Default::default()
+        })
+    };
+    // One length of ring from `from` to `to`, its first stretch along `start` and its last along `end`, the
+    // ring's way round at each: so it turns only inside itself, and runs straight through every junction.
+    // Its first stretch turns onto `start` from `heading`.
+    let leg = |from: Vec3, heading: Vec3, start: Vec3, to: Vec3, end: Vec3, d_in: f64, d_out: f64| -> Vec<PipeSegment> {
+        let bend = RING_BEND * distance(from, to);
+        let a = [from[0] + bend * start[0], from[1] + bend * start[1], from[2] + bend * start[2]];
+        let b = [to[0] - bend * end[0], to[1] - bend * end[1], to[2] - bend * end[2]];
+        let middle = unit(a, b);
+        vec![
+            pipe(bend, d_in, d_in, turn_between_dirs(heading, start)),
+            pipe(distance(a, b), d_in, d_out, turn_between_dirs(start, middle)),
+            pipe(bend, d_out, d_out, turn_between_dirs(middle, end)),
+        ]
+    };
+    let merge = "merge0".to_string();
+    let mut runners: Vec<Option<ExhaustDuct>> = vec![None; n];
+    let mut tail: Vec<ExhaustDuct> = Vec::new();
+    let mut arriving: Vec<String> = Vec::new();
+    let stub = |c: usize| pipe_segment(ports[c][2] - ring_z, runner_dia);
+
+    for (side, half) in halves.iter().enumerate() {
+        if half.is_empty() {
+            continue;
+        }
+        // The ring's way round on this half, at `deg` round the engine: down its side towards the outlet.
+        let sense = if side == 0 { -1.0 } else { 1.0 };
+        let along = |deg: f64| -> Vec3 {
+            let a = deg * (std::f64::consts::PI / 180.0);
+            [sense * math::cos(a), -sense * math::sin(a), 0.0]
+        };
+        let point = |k: usize| if k < half.len() { at(cylinder_angle(spec, half[k])) } else { outlet };
+        let way = |k: usize| if k < half.len() { along(cylinder_angle(spec, half[k])) } else { RING_TAIL };
+        let node = |k: usize| if k >= half.len() { merge.clone() } else { format!("merge0-{side}-{k}") };
+        // The first cylinder's runner carries the ring on to the second's stub.
+        let first = half[0];
+        let mut segments = vec![stub(first)];
+        segments.extend(leg(point(0), forward, way(0), point(1), way(1), gathering(1.0), gathering(1.0)));
+        let mut duct = ExhaustDuct::new(
+            format!("runner{first}"),
+            segments,
+            DuctSource::Valve { cylinder: first as i64 },
+            DuctSink::Node { node: node(1) },
+        );
+        duct.role = Some(DuctRole::Stub);
+        runners[first] = Some(duct);
+        let mut carrying = format!("runner{first}");
+        for k in 1..half.len() {
+            let c = half[k];
+            let mut duct = ExhaustDuct::new(
+                format!("runner{c}"),
+                vec![stub(c)],
+                DuctSource::Valve { cylinder: c as i64 },
+                DuctSink::Node { node: node(k) },
+            );
+            duct.role = Some(DuctRole::Stub);
+            runners[c] = Some(duct);
+            let id = format!("ring0-{side}-{k}");
+            let mut link = ExhaustDuct::new(
+                id.clone(),
+                leg(point(k), way(k), way(k), point(k + 1), way(k + 1), gathering(k as f64), gathering(k as f64 + 1.0)),
+                DuctSource::Node { node: node(k) },
+                DuctSink::Node { node: node(k + 1) },
+            );
+            link.continues = Some(carrying);
+            link.role = Some(DuctRole::Ring);
+            tail.push(link);
+            carrying = id;
+        }
+        arriving.push(carrying);
+    }
+    for &c in &at_outlet {
+        let mut duct = ExhaustDuct::new(
+            format!("runner{c}"),
+            vec![stub(c)],
+            DuctSource::Valve { cylinder: c as i64 },
+            DuctSink::Node { node: merge.clone() },
+        );
+        duct.role = Some(DuctRole::Stub);
+        runners[c] = Some(duct);
+        arriving.push(format!("runner{c}"));
+    }
+    // Both halves end along the tail pipe, so it carries straight on from them.
+    let mut duct = ExhaustDuct::new(
+        "collector0".to_string(),
+        collector_after(gathering(n as f64)),
+        DuctSource::Node { node: merge },
+        DuctSink::Mouth,
+    );
+    duct.continues = arriving.first().cloned();
+    duct.role = Some(DuctRole::Collector);
+    tail.push(duct);
+
+    let mut ducts: Vec<ExhaustDuct> = runners.into_iter().flatten().collect();
     ducts.extend(tail);
     ExhaustGraph { ducts, turbos: Vec::new() }
 }

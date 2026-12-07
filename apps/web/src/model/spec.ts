@@ -19,6 +19,7 @@
  * A rotary's angles are its eccentric shaft's, over a cycle of 1080 deg, 270 a stroke: see `isRotary`.
  */
 
+import { RADIAL_COUNTS, RADIAL_ROW_PITCH, radialFiringPlan, radialRow, radialRows } from './radial.js';
 import type { ExhaustGraph } from './exhaustGraph.js';
 import nissanRb26Exhaust from './exhausts/nissan-rb26.json';
 import toyota2grExhaust from './exhausts/toyota-2gr.json';
@@ -119,9 +120,9 @@ export type CylinderCount = number;
  * How the engine turns its charges into motion: pistons on a crank, or a Wankel's rotors on an eccentric
  * shaft (`isRotary`).
  */
-export type EngineType = 'piston' | 'rotary';
+export type EngineType = 'piston' | 'rotary' | 'radial';
 
-export const ENGINE_TYPES: EngineType[] = ['piston', 'rotary'];
+export const ENGINE_TYPES: EngineType[] = ['piston', 'rotary', 'radial'];
 
 /** Valves on one side of a cylinder: one for a two-valve head, two for a four-valve head. */
 export type ValveCount = 1 | 2;
@@ -208,6 +209,12 @@ export interface EngineSpec {
    * intake port, `exValveDia` and `inValveDia` across and opening and closing at `evo` to `ivc`, in the
    * shaft's degrees. Whatever belongs to a piston, its bore, stroke and rod, a valve's lift and the cams
    * that lift it, and the layout's banks and crank, a rotary ignores.
+   *
+   * A radial's cylinders stand in a ring round the crank, `cylinders` of them: one row of 3, 5, 7 or 9, or
+   * two of 5, 7 or 9 one behind the other, 10, 14 or 18 in all. Each row's pistons are on one throw, its
+   * master's rod on the pin and the rest on link rods pinned to the master rod's big end
+   * (`linkPinRadius`, `linkRodLength`), and it fires every other cylinder round itself. Its banks, vee and
+   * crank, and any firing order of its own, it ignores.
    */
   engineType: EngineType;
   /**
@@ -303,6 +310,15 @@ export interface EngineSpec {
   rotorRadius: number;
   eccentricity: number;
   rotorWidth: number;
+  /**
+   * A radial's link rods, m: how far from the crankpin's centre each is pinned to the master rod's big end,
+   * and its length, pin to pin; 0 for each to be sized, the pin at a fifth of the master rod's length and
+   * the rods to put the link-rod pistons' tops, on the mean, as high as the master's. The pin's reach is
+   * what makes each link-rod cylinder's stroke, compression and top dead centre a little different from
+   * the master's, and its firing a degree or two off the even interval.
+   */
+  linkPinRadius: number;
+  linkRodLength: number;
 
   // --- Valves ---
   /**
@@ -639,6 +655,20 @@ export interface EngineSpec {
    */
   turboNoise: number;
 
+  // --- Geared blower ---
+  /**
+   * Turns of a centrifugal blower's impeller for each of the crank's, 0 for no blower. The impeller sits
+   * behind the throttle, as a radial's does in its rear case, and blows into the intake: geared to the
+   * crank, its pressure ratio rises with the engine's speed, as the square of the impeller's, and the power
+   * to turn it comes off the crank.
+   */
+  blowerRatio: number;
+  /**
+   * The blower's impeller tip diameter, m; 0 sizes it to make `boostTarget` at full throttle at the rev
+   * limit.
+   */
+  blowerDia: number;
+
   // --- Operating point ---
   /**
    * Crank speed the engine starts at, rev/min. With `freeRunning` off, the speed it is held at as well.
@@ -931,9 +961,24 @@ export interface EngineSnapshot {
   launch: LaunchSnapshot | null;
   /** The turbocharger's state, on a turbocharged engine only. */
   turbo?: TurboSnapshot;
+  /** The geared blower's state, on an engine with one only. */
+  blower?: BlowerSnapshot;
 }
 
 /** A turbocharger's state, sent with each snapshot. */
+/** A geared blower's state, sent with each snapshot. */
+export interface BlowerSnapshot {
+  /** Plenum pressure, gauge, Pa. */
+  manifold: number;
+  /** The impeller's speed, rev/min. */
+  impellerRpm: number;
+  /** The pressure rise it makes, Pa, and the power it takes from the crank, W. */
+  rise: number;
+  power: number;
+  /** Its rotating stall's amplitude, 0 to 1. */
+  stall: number;
+}
+
 export interface TurboSnapshot {
   /** Charge-air pressure, gauge, Pa. */
   boost: number;
@@ -1207,6 +1252,14 @@ export function isRotary(spec: EngineSpec): boolean {
   return spec.engineType === 'rotary';
 }
 
+/**
+ * Whether the engine is a radial: its cylinders in a ring round the crank, every row's on one throw, a master
+ * rod and link rods on each. See `radial.ts`.
+ */
+export function isRadial(spec: EngineSpec): boolean {
+  return spec.engineType === 'radial';
+}
+
 /** The chambers a rotor's flanks close off. */
 export const ROTOR_FACES = 3;
 
@@ -1258,6 +1311,34 @@ export function chamberOffset(spec: EngineSpec, rotor: number, face: number): nu
 export function engineTypeChange(spec: EngineSpec, type: EngineType): Partial<EngineSpec> {
   if (type === spec.engineType) return {};
   const firing = { firingOffset: null, firingOrder: null, firingIntervals: null, crankType: 'shared' as const };
+  if (type === 'radial') {
+    return {
+      ...firing,
+      engineType: 'radial',
+      cylinders: RADIAL_COUNTS.includes(spec.cylinders) ? spec.cylinders : 9,
+      vAngle: 0,
+      exhaustLayout: 'merged',
+      exhaustHeaders: false,
+      fuel: 'gasoline',
+      compressionRatio: DEFAULT_ENGINE.compressionRatio,
+      exValveDia: DEFAULT_ENGINE.exValveDia,
+      exValveCount: 1,
+      inValveDia: DEFAULT_ENGINE.inValveDia,
+      inValveCount: 1,
+      evo: DEFAULT_ENGINE.evo,
+      evc: DEFAULT_ENGINE.evc,
+      ivo: DEFAULT_ENGINE.ivo,
+      ivc: DEFAULT_ENGINE.ivc,
+      camSwitchRpm: 0,
+      vvtIntakeLow: 0,
+      vvtIntakeHigh: 0,
+      vvtExhaustLow: 0,
+      vvtExhaustHigh: 0,
+      pushrods: true,
+      ignition: DEFAULT_ENGINE.ignition,
+      burnDuration: DEFAULT_ENGINE.burnDuration,
+    };
+  }
   if (type === 'rotary') {
     const rotors = spec.cylinders >= 1 && spec.cylinders <= MAX_ROTORS ? spec.cylinders : 2;
     return {
@@ -1290,11 +1371,14 @@ export function engineTypeChange(spec: EngineSpec, type: EngineType): Partial<En
     };
   }
   const d = DEFAULT_ENGINE;
+  // A radial's count that no bank of pistons can have comes back as a six.
+  const cylinders = isRadial(spec) && spec.cylinders > 6 ? 6 : spec.cylinders;
   return {
     ...firing,
     engineType: 'piston',
+    cylinders,
     vAngle: 0,
-    exhaustLayout: spec.cylinders === 1 ? 'open' : 'merged',
+    exhaustLayout: cylinders === 1 ? 'open' : 'merged',
     compressionRatio: d.compressionRatio,
     exValveDia: d.exValveDia,
     inValveDia: d.inValveDia,
@@ -1319,7 +1403,8 @@ export const ROTOR_HOUSING_GAP = 0.06;
  */
 export function fullLoadTorque(spec: EngineSpec, boosted = false): number {
   const torque = (FULL_LOAD_BMEP * displacement(spec) * spec.cylinders * chargesPerTwoTurns(spec)) / (4 * Math.PI);
-  return boosted ? (torque * (GAS.pAmb + spec.boostTarget)) / GAS.pAmb : torque;
+  // A geared blower boosts it as a turbo does.
+  return boosted || spec.blowerRatio > 0 ? (torque * (GAS.pAmb + spec.boostTarget)) / GAS.pAmb : torque;
 }
 
 /**
@@ -1583,6 +1668,8 @@ export const DEFAULT_ENGINE: EngineSpec = {
   rotorRadius: 0.105,
   eccentricity: 0.015,
   rotorWidth: 0.08,
+  linkPinRadius: 0,
+  linkRodLength: 0,
 
   exValveDia: 0.034,
   exValveCount: 1,
@@ -1650,6 +1737,8 @@ export const DEFAULT_ENGINE: EngineSpec = {
   intercooler: 0.7,
   blowOff: 'atmospheric',
   turboNoise: 1,
+  blowerRatio: 0,
+  blowerDia: 0,
 
   rpm: 3200,
   revLimit: 7000,
@@ -1919,7 +2008,7 @@ const pinOffsets = (crank: PinCrank, vAngle: number) =>
 
 /** Whether the engine has two banks of cylinders: a V or a flat engine, with an even count and a vee. */
 export function hasTwoBanks(spec: EngineSpec): boolean {
-  return !isRotary(spec) && spec.vAngle > 0 && spec.cylinders >= 2 && spec.cylinders % 2 === 0;
+  return !isRotary(spec) && !isRadial(spec) && spec.vAngle > 0 && spec.cylinders >= 2 && spec.cylinders % 2 === 0;
 }
 
 /** Cylinders on each bank. */
@@ -1930,6 +2019,7 @@ export function cylindersPerBank(spec: EngineSpec): number {
 /** Whether the layout is one the engine can be: one bank of 1 to 6, or two of 1 to 6 each. */
 export function validLayout(spec: EngineSpec): boolean {
   if (isRotary(spec)) return Number.isInteger(spec.cylinders) && spec.cylinders >= 1 && spec.cylinders <= MAX_ROTORS;
+  if (isRadial(spec)) return RADIAL_COUNTS.includes(spec.cylinders);
   const n = cylindersPerBank(spec);
   return Number.isInteger(n) && n >= 1 && n <= 6;
 }
@@ -1982,6 +2072,7 @@ function doubledInline(inline: number[], vAngle: number): FiringPlan {
 
 /** The layout's own firing plan, from real engines' cranks, before any firing order the spec sets. */
 export function defaultFiringPlan(spec: EngineSpec): FiringPlan {
+  if (isRadial(spec)) return radialFiringPlan(spec);
   if (isRotary(spec)) {
     // Each rotor on a lobe of its own, by the shaft angle its first chamber fires at.
     const n = Math.min(Math.max(spec.cylinders, 1), MAX_ROTORS);
@@ -2076,7 +2167,7 @@ function customOffsets(spec: EngineSpec, plan: FiringPlan): number[] | null {
 /** Which firings happen when: the layout's own plan, or the spec's firing order and intervals on it. */
 export function firingPlan(spec: EngineSpec): FiringPlan {
   const plan = defaultFiringPlan(spec);
-  if (isRotary(spec)) return plan;
+  if (isRotary(spec) || isRadial(spec)) return plan;
   const offsets = customOffsets(spec, plan);
   if (!offsets) return plan;
   // Every cylinder of a flat engine keeps its own throw; on any other a pin is shared where the order lets
@@ -2122,13 +2213,13 @@ export interface CrankPin {
  * this instead.
  */
 export function physicalBank(spec: EngineSpec, cylinder: number): number {
-  if (!(spec.vAngle > 0)) return 0;
+  if (!(spec.vAngle > 0) || isRadial(spec)) return 0;
   return firingPlan(spec).banks[cylinder] ?? 0;
 }
 
 /** How many physical banks the engine has: 2 for a V, 1 otherwise. */
 export function physicalBankCount(spec: EngineSpec): number {
-  return spec.vAngle > 0 ? firingPlan(spec).bankCount : 1;
+  return spec.vAngle > 0 && !isRadial(spec) ? firingPlan(spec).bankCount : 1;
 }
 
 /**
@@ -2138,6 +2229,8 @@ export function physicalBankCount(spec: EngineSpec): number {
  * one runner's end to the next has to be exactly this long to reach.
  */
 export function cylinderSpacing(spec: EngineSpec): number {
+  // A twin-row radial's rows apart.
+  if (isRadial(spec)) return RADIAL_ROW_PITCH * spec.bore;
   if (isRotary(spec)) return spec.rotorWidth + ROTOR_HOUSING_GAP;
   // A boxer's throws alternate between the banks, so neighbours along the crank point opposite ways and
   // need not clear each other's bores: half the pitch keeps each bank's own cylinders the usual distance
@@ -2181,7 +2274,7 @@ const staggers = new Map<string, number>();
  * that keeps every point round one's rims `PISTON_GAP` clear of the other.
  */
 export function rodStagger(spec: EngineSpec): number {
-  if (isRotary(spec) || !(spec.vAngle > 0) || isBoxer(spec) || physicalBankCount(spec) < 2) return ROD_STAGGER;
+  if (isRotary(spec) || isRadial(spec) || !(spec.vAngle > 0) || isBoxer(spec) || physicalBankCount(spec) < 2) return ROD_STAGGER;
   // Each throw's two cylinders: their banks' turns and their pins' angles round the shaft.
   const pairs = crankPins(spec)
     .filter((p) => p.cylinders.length === 2)
@@ -2249,6 +2342,13 @@ export function rodStagger(spec: EngineSpec): number {
  * a throw it shares, staggered from the other cylinders on it by `rodStagger`.
  */
 export function cylinderZ(spec: EngineSpec, cylinder: number): number {
+  // A radial's row all in one plane, the master rod's and the link rods' big ends side by side on the pin;
+  // a twin row's rear row behind its front.
+  if (isRadial(spec)) {
+    if (radialRows(spec) < 2) return 0;
+    const half = cylinderSpacing(spec) / 2;
+    return radialRow(spec, cylinder) === 0 ? half : -half;
+  }
   const pins = crankPins(spec);
   const index = Math.max(pins.findIndex((p) => p.cylinders.includes(cylinder)), 0);
   const pin = pins[index];
@@ -2268,6 +2368,14 @@ export function engineLength(spec: EngineSpec): number {
 }
 
 export function crankPins(spec: EngineSpec): CrankPin[] {
+  // A radial's row on one throw, a twin row's two half a turn apart.
+  if (isRadial(spec)) {
+    const rows = radialRows(spec);
+    return Array.from({ length: rows }, (_, row) => {
+      const cylinders = Array.from({ length: spec.cylinders }, (_, c) => c).filter((c) => c % rows === row);
+      return { angleDeg: 180 * row, cylinders, angles: cylinders.map(() => 180 * row) };
+    });
+  }
   const plan = firingPlan(spec);
   const pins: CrankPin[] = [];
   const taken = new Set<number>();
@@ -3405,6 +3513,57 @@ const MAZDA_R26B: Partial<EngineSpec> = {
   outputGain: 0.6,
 };
 
+/**
+ * The Pratt & Whitney R-985 Wasp Junior of the de Havilland Beaver and the North American AT-6: nine
+ * cylinders in one row, 5.1875 x 5.1875 in (131.8 x 131.8 mm), 985 cu in (16.1 L), 6:1, two valves a
+ * cylinder worked through pushrods from a cam ring, a master rod and eight link rods, and a centrifugal
+ * blower in its rear case geared to turn at ten times the crank, rated at 450 hp (336 kW) at 2300 rpm for
+ * take-off, at 36.5 inHg in its manifold.
+ */
+const PW_R985: Partial<EngineSpec> = {
+  engineType: 'radial',
+  cylinders: 9,
+  vAngle: 0,
+  exhaustLayout: 'merged',
+  exhaustHeaders: false,
+  ...IDLING,
+  rpm: 650,
+  idleRpm: 650,
+  // Take-off power is held for a few minutes at 2300 rpm; the limit is a little over it, so the dyno's pull
+  // runs on past it.
+  revLimit: 2500,
+  // Its crank and the blower's gears without a propeller, which would be several times as much.
+  flywheelInertia: 1,
+  pipeCellSize: 0.035,
+  bore: 0.131763,
+  stroke: 0.131763,
+  // Estimated, like the link rods' pins, which are left to be sized, and the valves and their cams.
+  rodLength: 0.254,
+  compressionRatio: 6,
+  recipMass: 1.6,
+  exValveDia: 0.051,
+  inValveDia: 0.056,
+  maxLift: 0.014,
+  pushrods: true,
+  evo: 110,
+  evc: 380,
+  ivo: 340,
+  ivc: 600,
+  ignition: 695,
+  // Rich for take-off, as an aircraft engine runs to keep its heads cool.
+  lambda: 0.85,
+  // The blower: 10:1, as the real engine's, its impeller's diameter estimated, and tuned with the intake
+  // pipes for the rated manifold pressure and power at 2300 rpm on the dyno.
+  blowerRatio: 10,
+  blowerDia: 0.2,
+  boostTarget: 0.23e5,
+  throttleDia: 0.1,
+  intakeRunnerLength: 0.9,
+  intakeRunnerDia: 0.056,
+  // Level-matched to the inline four, as the other presets are, across its range on a full throttle.
+  outputGain: 1.4,
+};
+
 export const ENGINE_PRESETS: EnginePreset[] = [
   {
     name: 'Single, Ducati Superquadro Mono',
@@ -3860,6 +4019,17 @@ export const ENGINE_PRESETS: EnginePreset[] = [
     collector: () => [
       makeSegment({ kind: 'cone', length: 0.15, dIn: 0.065, dOut: 0.1 }),
       makeSegment({ kind: 'pipe', length: 1.2, dIn: 0.1 }),
+    ],
+  },  {
+    name: 'Nine cylinder radial, Pratt & Whitney R-985',
+    description:
+      'The Wasp Junior, the 985 cubic inch (16.1 litre) radial in the de Havilland Beaver and the AT-6: nine cylinders in one row round a single throw, 131.8 x 131.8 mm, 6:1, two valves a cylinder worked through pushrods from a cam ring, and a centrifugal blower in its rear case geared to turn at ten times the crank. One cylinder\u2019s rod is the master, on the crankpin, and the other eight are link rods pinned round its big end, so each of their pistons is at its top a degree or two off where its cylinder points, with a stroke and compression a little different from the master\u2019s: it fires every other cylinder round the ring, 1-3-5-7-9-2-4-6-8, every 80\u00b0 give or take that. Each cylinder\u2019s stub runs forward into a collector ring round the nose, the ring\u2019s two halves meeting at the bottom in one tail pipe. Held at 2300 rpm it makes 468 hp at 36.9 inHg, the blower taking 25 hp to turn it, and 455 hp at 2270 on the dyno\u2019s pull, against the real engine\u2019s rated 450 hp at 2300 and 36.5 inHg. Its rods, valves, cams, intake pipes, impeller and exhaust are estimates.',
+    engine: PW_R985,
+    // The stub from each port into the collector ring, and the ring's tail pipe.
+    pipe: () => [makeSegment({ kind: 'pipe', length: 0.12, dIn: 0.055 })],
+    collector: () => [
+      makeSegment({ kind: 'cone', length: 0.15, dIn: 0.088, dOut: 0.11 }),
+      makeSegment({ kind: 'pipe', length: 1.2, dIn: 0.11 }),
     ],
   },
 ];

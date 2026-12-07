@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 import { compileExhaust, reversedDucts, solverGraph, type ExhaustGraph } from '../model/exhaustGraph.js';
 import { deckHeight, engineShell, exhaustPortOf, valvetrainTop, type Vec3 } from '../model/geometry.js';
-import { type CasingSurface, type EngineConfig, type EngineSpec, type SoundSources, isRotary } from '../model/spec.js';
+import { type CasingSurface, type EngineConfig, type EngineSpec, type SoundSources, cylinderZ, isRadial, isRotary } from '../model/spec.js';
 import { turboPortsOf } from '../model/turbo.js';
 import { seatEngineTurbos } from './engineTurbos.js';
 import { layoutGraph, type ExhaustPlacement, type ExhaustPort } from './exhaustLayout.js';
@@ -67,15 +67,19 @@ export function soundSources(graph: ExhaustGraph, placement: ExhaustPlacement, s
   }
 
   const shell = engineShell(spec);
-  const casing: Vec3 = [0, (shell.top + shell.bottom) / 2, 0];
-  const [first, second] = inletLayout(spec).tracts;
+  // A radial's casing is round its crank.
+  const casing: Vec3 = isRadial(spec) ? [0, 0, 0] : [0, (shell.top + shell.bottom) / 2, 0];
+  const inlet = inletLayout(spec);
+  const [first, second] = inlet.tracts;
   const intake = vec3(first!.mouth);
 
+  // The turbos where they were put, or a geared blower in the middle of a radial's diffuser.
   const placed = (graph.turbos ?? []).flatMap((t) => (t.position ? [t.position] : []));
+  const blower = spec.blowerRatio > 0 ? (inlet.ring ? vec3(inlet.ring.centre) : vec3(inlet.plenum.centre)) : undefined;
   const turbo: Vec3 | undefined =
     placed.length > 0
       ? [0, 1, 2].map((i) => placed.reduce((sum, p) => sum + p[i]!, 0) / placed.length) as Vec3
-      : undefined;
+      : blower;
   return {
     mouths,
     intake,
@@ -102,6 +106,21 @@ export function casingSurfaces(spec: EngineSpec): CasingSurface[] {
   const middle = isRotary(spec) ? (shell.bottom + shell.top) / 2 : (shell.bottom + deck) / 2;
   const top = valvetrainTop(spec);
   const surfaces: CasingSurface[] = [];
+  if (isRadial(spec)) {
+    // Every cylinder's head its own, at the top of its rocker boxes, facing out along its axis; the
+    // crankcase drum's sides; the sump under its rear case; and the nose case on the front.
+    shell.banks.forEach((turn, c) => {
+      const axis: Vec3 = [-Math.sin(turn), Math.cos(turn), 0];
+      surfaces.push({ kind: 'head', bank: c, position: [axis[0] * top, axis[1] * top, cylinderZ(spec, c)], facing: axis });
+    });
+    const r = shell.crankcase.radius;
+    for (const side of [1, -1]) {
+      surfaces.push({ kind: 'blockSide', bank: 0, position: [side * r, 0, 0], facing: [side, 0, 0] });
+    }
+    surfaces.push({ kind: 'oilPan', bank: 0, position: [0, -(r + PAN_DEPTH), shell.length / 2], facing: [0, -1, 0] });
+    surfaces.push({ kind: 'frontCover', bank: 0, position: [0, 0, -shell.length / 2], facing: [0, 0, -1] });
+    return surfaces;
+  }
   for (const turn of shell.banks) {
     const bank = Math.abs(turn - shell.straddle) < 1e-9 ? 0 : 1;
     // A bank's axis, from the crank up through its cylinders, and the two ways across it.

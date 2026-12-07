@@ -16,10 +16,13 @@ import {
   cylinderZ,
   firingPlan,
   intakeRunnerOf,
+  isRadial,
   isRotary,
   physicalBank,
   physicalBankCount,
 } from './spec.js';
+
+import { cylinderAngle } from './radial.js';
 
 export type Vec3 = [number, number, number];
 
@@ -44,6 +47,7 @@ export function sharedHead(spec: EngineSpec): boolean {
  * every exhaust port in bank 0's, out of its outside, and every intake port in bank 1's, out of its.
  */
 export function portSideOf(spec: EngineSpec, cylinder: number, exhaust: boolean): { bank: number; side: number } {
+  if (isRadial(spec)) return { bank: 0, side: exhaust ? 1 : -1 };
   if (physicalBankCount(spec) < 2) return { bank: 0, side: exhaust ? 1 : -1 };
   if (sharedHead(spec)) return exhaust ? { bank: 0, side: -1 } : { bank: 1, side: 1 };
   const bank = physicalBank(spec, cylinder);
@@ -59,6 +63,7 @@ export function portSideOf(spec: EngineSpec, cylinder: number, exhaust: boolean)
  */
 export function exhaustPortOf(spec: EngineSpec, cylinder: number): { position: Vec3; direction: Vec3 } {
   if (isRotary(spec)) return rotorPort(spec, cylinder, ROTOR_EXHAUST_PORT);
+  if (isRadial(spec)) return radialPort(spec, cylinder, -1);
   const plan = firingPlan(spec);
   const z = cylinderZ(spec, cylinder);
   const { bank, side } = portSideOf(spec, cylinder, true);
@@ -151,6 +156,7 @@ function valleyPort(
  */
 export function intakePortOf(spec: EngineSpec, cylinder: number): { position: Vec3; direction: Vec3 } {
   if (isRotary(spec)) return rotorPort(spec, cylinder, ROTOR_INTAKE_PORT);
+  if (isRadial(spec)) return radialPort(spec, cylinder, 1);
   const ex = exhaustPortOf(spec, cylinder);
   const plan = firingPlan(spec);
   const deg = Math.PI / 180;
@@ -164,6 +170,21 @@ export function intakePortOf(spec: EngineSpec, cylinder: number): { position: Ve
     position: [px * c - py * s, px * s + py * c, ex.position[2]],
     direction: [dx * c - dy * s, dx * s + dy * c, 0],
   };
+}
+
+/** How far ahead of or behind its cylinder's axis a radial's port is on its head, in bores. */
+export const RADIAL_PORT_SET = 0.6;
+
+/**
+ * A radial cylinder's port on the face of its head, `toward` -1 the front of the engine, where its exhaust
+ * is, and 1 the back, where its intake is: up the cylinder's axis, turned round the crank to where the
+ * cylinder points, and pointing straight forward or back along the crank.
+ */
+export function radialPort(spec: EngineSpec, cylinder: number, toward: number): { position: Vec3; direction: Vec3 } {
+  const turn = cylinderAngle(spec, cylinder) * (Math.PI / 180);
+  const up = deckHeight(spec) + spec.bore * 0.52 * 0.45;
+  const z = cylinderZ(spec, cylinder) + toward * spec.bore * RADIAL_PORT_SET;
+  return { position: [up * Math.sin(turn), up * Math.cos(turn), z], direction: [0, 0, toward] };
 }
 
 /**
@@ -407,6 +428,24 @@ export function engineShell(spec: EngineSpec): EngineShell {
       straddle: 0,
     };
   }
+  if (isRadial(spec)) {
+    // A finned barrel and head for each cylinder, turned round the crank to where it points, standing on
+    // the crankcase, a drum round the master rods' sweep; a twin row's two rows one behind the other.
+    const a = spec.stroke / 2;
+    const length = (crankPins(spec).length - 1) * cylinderSpacing(spec) + spec.bore * 1.3;
+    const radius = radialCaseRadius(spec);
+    return {
+      length,
+      banks: Array.from({ length: spec.cylinders }, (_, c) => (-cylinderAngle(spec, c) * Math.PI) / 180),
+      width: spec.bore * 1.6,
+      bottom: radius,
+      // Up past the rockers on its head.
+      top: deckHeight(spec) + spec.bore * 0.85,
+      rounding: spec.bore * 0.2,
+      crankcase: { radius: Math.max(radius, a * 1.5 + 0.012), length: length + 2 * END_JOURNAL },
+      straddle: 0,
+    };
+  }
   const plan = firingPlan(spec);
   const deg = Math.PI / 180;
   const a = spec.stroke / 2;
@@ -429,6 +468,14 @@ export function engineShell(spec: EngineSpec): EngineShell {
     crankcase: { radius: a * 1.5 + 0.012, length: length + 2 * END_JOURNAL },
     straddle,
   };
+}
+
+/**
+ * A radial's crankcase's radius, m: out to where its barrels stand on it, clear of its pistons' skirts at
+ * the bottom of their strokes.
+ */
+export function radialCaseRadius(spec: EngineSpec): number {
+  return spec.rodLength - spec.stroke / 2 + spec.bore * 0.05;
 }
 
 /** How thick a rotary's front and rear housings are, m, past its first and last rotors' housings. */

@@ -11,6 +11,7 @@
 import { graphFromJson, validateGraph } from './exhaustGraph.js';
 import { isTurbocharged } from './turbo.js';
 import {
+  isRadial,
   isRotary,
   firingOrderProblem,
   fullLoadTorque,
@@ -43,6 +44,8 @@ export function engineFile(config: EngineConfig): string {
 export function engineFileName(spec: EngineSpec): string {
   const kind = isRotary(spec)
     ? `rotary-${spec.cylinders}`
+    : isRadial(spec)
+    ? `radial-${spec.cylinders}`
     : isBoxer(spec)
     ? `flat-${spec.cylinders}`
     : hasTwoBanks(spec) && spec.cylinders > 2
