@@ -179,6 +179,36 @@ export type Fuel = 'gasoline' | 'diesel';
 export const BLOW_OFFS: BlowOff[] = ['atmospheric', 'recirculating', 'none'];
 
 /**
+ * What a geared blower is.
+ *
+ * - `centrifugal`: an impeller, as a radial's in its rear case or a turbo's compressor wheel turned by the
+ *   crank. Its pressure ratio rises with the square of its speed.
+ * - `roots`: two meshing lobed rotors carrying the air round their casing, compressing none of it on the
+ *   way: the plenum's air rushes back into each pocket as it opens. Boost comes in low and stays nearly
+ *   level, and the backflow makes it hot and loud.
+ * - `screw`: a twin-screw, whose helical rotors close each pocket and shrink it before it opens, so near
+ *   the boost it is built for it runs cooler and takes less power than a Roots blower.
+ */
+export type BlowerKind = 'centrifugal' | 'roots' | 'screw';
+
+export const BLOWER_KINDS: BlowerKind[] = ['centrifugal', 'roots', 'screw'];
+
+/**
+ * Where a geared blower sits on an engine that has turbos too.
+ *
+ * - `afterThrottle`: behind the throttle, blowing into the plenum, fed the turbos' charge air, so the two
+ *   compound, as a drag car's turbos blowing into its Roots blower.
+ * - `beforeTurbo`: ahead of the turbos' compressors, drawing from the atmosphere and blowing into them,
+ *   with a bypass flap round it, as a twincharged road car's.
+ *
+ * Either way its bypass valve holds the manifold on `boostTarget`, so it fills in the boost below where the
+ * turbos spool and stands aside once they make it. Without turbos it is behind the throttle.
+ */
+export type BlowerPosition = 'afterThrottle' | 'beforeTurbo';
+
+export const BLOWER_POSITIONS: BlowerPosition[] = ['afterThrottle', 'beforeTurbo'];
+
+/**
  * What the exhaust is made of. It sets the wall's thermal mass, how well its outside radiates heat
  * away, and how rough its bore is: a rough bore drags on the flow and carries more heat to the wall.
  * Cast iron is the roughest by far; stainless and titanium tube are smooth, and titanium is light.
@@ -452,6 +482,27 @@ export interface EngineSpec {
    */
   lambda: number;
   /**
+   * The gasoline's research octane number: 95 for regular unleaded in Europe, 98 for super. The higher it
+   * is, the hotter and more compressed the end gas, the charge the flame has not yet reached, can get
+   * before it autoignites and knocks.
+   */
+  octane: number;
+  /**
+   * A knock sensor: each cycle that knocks retards the spark 2 degrees, and each that does not brings it
+   * back a quarter of one, as an engine's ignition does. Off, it knocks, and the chamber rings with it.
+   */
+  knockControl: boolean;
+  /**
+   * The fuel injected into the cylinder rather than its port: it cools the charge as it evaporates, by
+   * about 20 K, which keeps the end gas further from knocking.
+   */
+  directInjection: boolean;
+  /**
+   * The temperature of the air the intake draws, K, 0 for the atmosphere's 20 °C: under a bonnet, or
+   * heated on its way to the throttle. Hotter air is thinner, so a blower or a turbo moves less of it.
+   */
+  intakeAirTemp: number;
+  /**
    * Overrun fuel cut, as a fuel-injected engine's ECU does it: with the throttle shut above 1500 rpm the
    * fuel stops, and it comes back below 1200 rpm or as soon as the throttle opens, each higher on an
    * engine that idles above 800 (`fuel_cut_rpms` in `crates/engine-sim/src/spec.rs`). The engine is then turned over by its load, pumping air.
@@ -645,7 +696,10 @@ export interface EngineSpec {
    * and its turbine chokes the exhaust; a big one lags, and holds its boost to the limiter.
    */
   turboSize: number;
-  /** Intercooler effectiveness, 0..1: the share of the compressor's heating it takes back out. */
+  /**
+   * Intercooler effectiveness, 0..1: the share of the compressor's heating it takes back out. A geared
+   * blower's charge cooler, between it and the plenum, takes the same share of its heating.
+   */
   intercooler: number;
   /** The blow-off valve. See `BlowOff`. */
   blowOff: BlowOff;
@@ -657,17 +711,43 @@ export interface EngineSpec {
 
   // --- Geared blower ---
   /**
-   * Turns of a centrifugal blower's impeller for each of the crank's, 0 for no blower. The impeller sits
-   * behind the throttle, as a radial's does in its rear case, and blows into the intake: geared to the
-   * crank, its pressure ratio rises with the engine's speed, as the square of the impeller's, and the power
-   * to turn it comes off the crank.
+   * Turns of a blower's impeller or rotors for each of the crank's, 0 for no blower: a gear's or a belt's
+   * pulleys' ratio. The blower sits behind the throttle and blows into the intake, and the power to turn it
+   * comes off the crank. On a twin-screw it is the male rotor's turns.
    */
   blowerRatio: number;
+  /** What the blower is. See `BlowerKind`. */
+  blowerKind: BlowerKind;
   /**
-   * The blower's impeller tip diameter, m; 0 sizes it to make `boostTarget` at full throttle at the rev
-   * limit.
+   * A centrifugal blower's impeller tip diameter, m; 0 sizes it to make `boostTarget` at full throttle at
+   * the rev limit.
    */
   blowerDia: number;
+  /**
+   * The volume a Roots blower's or a twin-screw's rotors sweep each turn, m^3; 0 sizes it to make
+   * `boostTarget` at full throttle at the rev limit. A bypass valve round it opens as the throttle closes,
+   * so off boost it takes little power.
+   */
+  blowerDisplacement: number;
+  /** Where the blower sits on an engine with turbos too. See `BlowerPosition`. */
+  blowerPosition: BlowerPosition;
+  /**
+   * The crank speed, rev/min, above which the blower's clutch lets it go, its rotors running down and its
+   * bypass open, and below which, 300 rpm under, it takes it back; 0 for no clutch.
+   */
+  blowerClutchRpm: number;
+  /**
+   * The blower's bypass valve holding the boost at `boostTarget`, as an ECU-driven valve does: shut below
+   * it, the blower making all it can, and opening as far as it takes above to spill the rest. It always
+   * does on an engine with turbos too.
+   */
+  blowerBoostControl: boolean;
+  /**
+   * The most brake torque the ECU lets the engine make, N·m, 0 for no limit. On a blown engine it lowers the
+   * boost the bypass valve holds wherever the engine would make more, as a calibration protecting its
+   * gearbox does, so the torque curve runs flat at the limit.
+   */
+  torqueLimit: number;
 
   // --- Operating point ---
   /**
@@ -884,6 +964,8 @@ export interface EngineSnapshot {
   afterfires?: number;
   /** Whether the overrun crackle map is running; absent when it is not. */
   crackle?: boolean;
+  /** How far the knock control has the spark retarded, on average over the cylinders, deg: absent at none. */
+  knockRetard?: number;
   /** How far the phasers have moved the cams from rest, crank degrees: intake advance, exhaust retard. */
   intakeCamAdvance: number;
   exhaustCamRetard: number;
@@ -968,15 +1050,19 @@ export interface EngineSnapshot {
 /** A turbocharger's state, sent with each snapshot. */
 /** A geared blower's state, sent with each snapshot. */
 export interface BlowerSnapshot {
+  kind: BlowerKind;
   /** Plenum pressure, gauge, Pa. */
   manifold: number;
-  /** The impeller's speed, rev/min. */
-  impellerRpm: number;
+  /** The impeller's or the rotors' speed, rev/min. */
+  rotorRpm: number;
   /** The pressure rise it makes, Pa, and the power it takes from the crank, W. */
   rise: number;
   power: number;
-  /** Its rotating stall's amplitude, 0 to 1. */
+  /** Its rotating stall's amplitude, 0 to 1: none on a positive-displacement blower. */
   stall: number;
+  /** Whether its clutch has it turning, and how far its bypass valve is open, 0..1. */
+  engaged: boolean;
+  bypass: number;
 }
 
 export interface TurboSnapshot {
@@ -1701,6 +1787,10 @@ export const DEFAULT_ENGINE: EngineSpec = {
   burnDuration: 55,
   advanceCurve: true,
   lambda: 1,
+  octane: 98,
+  knockControl: true,
+  directInjection: false,
+  intakeAirTemp: 0,
   fuelCut: true,
   overrunCrackle: false,
   crackleIntensity: 0.6,
@@ -1738,7 +1828,13 @@ export const DEFAULT_ENGINE: EngineSpec = {
   blowOff: 'atmospheric',
   turboNoise: 1,
   blowerRatio: 0,
+  blowerKind: 'centrifugal',
   blowerDia: 0,
+  blowerDisplacement: 0,
+  blowerPosition: 'afterThrottle',
+  blowerClutchRpm: 0,
+  blowerBoostControl: false,
+  torqueLimit: 0,
 
   rpm: 3200,
   revLimit: 7000,
@@ -2910,6 +3006,8 @@ const TRIUMPH_1200_HT: Partial<EngineSpec> = {
  * air-to-air intercooler, rated at 200 PS (197 hp) at 6000 rpm and 290 N*m (214 lb-ft) from 1600 rpm.
  */
 const FORD_DRAGON: Partial<EngineSpec> = {
+  // Its fuel injected into the cylinders.
+  directInjection: true,
   cylinders: 3,
   vAngle: 0,
   exhaustLayout: 'merged',
@@ -3083,6 +3181,8 @@ const TOYOTA_3SGTE: Partial<EngineSpec> = {
  * 1700 to 5850.
  */
 const AUDI_EA855_EVO: Partial<EngineSpec> = {
+  // Its fuel injected into the cylinders.
+  directInjection: true,
   cylinders: 5,
   vAngle: 0,
   exhaustLayout: 'merged',
@@ -3106,7 +3206,8 @@ const AUDI_EA855_EVO: Partial<EngineSpec> = {
   // Its turbo on 1.35 bar, its compressor passing 0.32 kg/s at full speed.
   boostTarget: 1.35e5,
   turboSize: 0.32,
-  intercooler: 0.7,
+  // The RS 3's big front-mounted intercooler: its effectiveness estimated.
+  intercooler: 0.85,
   // The factory valve recirculates.
   blowOff: 'recirculating',
   // Level-matched to the inline four, as the other presets are.
@@ -3221,7 +3322,8 @@ const CUMMINS_6CT: Partial<EngineSpec> = {
 
 /**
  * The 3.5 litre 2GR-FE of the Lotus Evora and half of Toyota's range: 94.0 x 83.0 mm, 10.8:1, a 60-degree
- * vee on a split-pin crank, and variable timing on the intake cam.
+ * vee on a split-pin crank, and variable timing on the intake cam; rated in the Evora at 280 PS (276 hp)
+ * at 6400 rpm and 350 N*m at 4700.
  */
 const TOYOTA_2GR: Partial<EngineSpec> = {
   cylinders: 6,
@@ -3239,13 +3341,15 @@ const TOYOTA_2GR: Partial<EngineSpec> = {
   compressionRatio: 10.8,
   // Twin cams and four valves a cylinder, sized as a typical four-valve head's for the bore.
   ...fourValveHead(0.094),
-  maxLift: 0.01,
-  // Estimated. The intake cam rests late, closing 65 degrees after bottom dead centre, which lets the
+  // Estimated, with the runners, and tuned for the Evora's rated torque and power.
+  maxLift: 0.008,
+  // Estimated. The intake cam rests late, closing 55 degrees after bottom dead centre, which lets the
   // runners ram the charge in at the top end; below that its phaser advances it up to 40 degrees, so it
   // closes before the charge flows back out. With the cam fixed at either end, torque falls by a tenth
   // to a quarter somewhere in the range: above 5000 rpm with it early, at 3000 and below with it late.
   ivo: 357,
-  ivc: 605,
+  ivc: 595,
+  intakeRunnerLength: 0.35,
   vvtIntakeLow: 40,
   vvtLowRpm: 2000,
   vvtHighRpm: 5600,
@@ -3254,11 +3358,35 @@ const TOYOTA_2GR: Partial<EngineSpec> = {
 };
 
 /**
+ * The supercharged 2GR-FE of the Lotus Evora 400: the 2GR above under an Edelbrock-installed Eaton TVS1740
+ * Roots blower, 1.74 L a turn on a 1.86 to 1 drive, so 13,045 rpm at the 7000 rpm peak, through a
+ * water-to-air charge cooler; rated at 400 bhp (298 kW) at 7000 rpm and 409 N*m at 3500.
+ */
+const TOYOTA_2GR_EVORA_400: Partial<EngineSpec> = {
+  ...TOYOTA_2GR,
+  // Its fuel cut, just past the 7000 rpm power peak.
+  revLimit: 7100,
+  blowerKind: 'roots',
+  blowerRatio: 1.86,
+  blowerDisplacement: 1.74e-3,
+  // Its bypass valve, driven by the ECU, holding the boost at the 8.41 psi the real engine makes, and the
+  // ECU holding its torque to the rated 409 N*m, lowering the boost through the mid-range to do it.
+  boostTarget: 8.41 * 6894.76,
+  blowerBoostControl: true,
+  torqueLimit: 409,
+  // Estimated: the throttle body ahead of the blower, about the stock 2GR's.
+  throttleDia: 0.074,
+  intercooler: 0.7,
+};
+
+/**
  * The 6.2 litre LT2 small-block of the C8 Corvette Stingray: 103.25 x 92.0 mm on a 155.6 mm rod, 11.5:1,
  * pushrods and two valves a cylinder, rated with the Z51 package at 495 hp at 6450 rpm and 637 N*m
  * (470 lb-ft) at 5150.
  */
 const CHEVROLET_LT2: Partial<EngineSpec> = {
+  // Its fuel injected into the cylinders.
+  directInjection: true,
   cylinders: 8,
   vAngle: 90,
   crankType: 'crossplane',
@@ -3297,10 +3425,41 @@ const CHEVROLET_LT2: Partial<EngineSpec> = {
 };
 
 /**
+ * The 6.2 litre LT4 small-block of the C7 Corvette Z06: the LT2's 103.25 x 92.0 mm, 10.0:1, and an Eaton
+ * R1740 TVS Roots blower, 1.74 L a turn of its four-lobed rotors, belted to spin to 20,000 rpm and making
+ * up to 9.4 psi through the charge coolers either side of it. Rated at 650 hp at 6400 rpm and 650 lb-ft
+ * (881 N*m) at 3600.
+ */
+const CHEVROLET_LT4: Partial<EngineSpec> = {
+  ...CHEVROLET_LT2,
+  // The flywheel of the seven-speed manual.
+  flywheelInertia: 0.3,
+  compressionRatio: 10,
+  // Estimated: a milder cam than the LT2's, 0.551 in of lift, closing its intake earlier for the torque at
+  // 3600 rpm on boost.
+  maxLift: 0.014,
+  // Its limit, where the blower turns at its 20,150 rpm.
+  revLimit: 6500,
+  // The blower: 1.74 L a turn on a 3.1 to 1 drive, its ECU-driven bypass valve holding the boost at 9.5 psi,
+  // the middle of the 9.2 to 9.7 the real engine makes.
+  blowerKind: 'roots',
+  blowerRatio: 3.1,
+  blowerDisplacement: 1.74e-3,
+  boostTarget: 9.5 * 6894.76,
+  blowerBoostControl: true,
+  // Water-to-air charge coolers, a brick each side under the blower: their effectiveness estimated.
+  intercooler: 0.7,
+  // Estimated: short runners from the blower's outlet down into the ports.
+  intakeRunnerLength: 0.25,
+};
+
+/**
  * The 5.5 litre LT6 of the C8 Corvette Z06: 104.25 x 80.0 mm, 12.5:1, a flat-plane crank, four cams and
  * four valves a cylinder, an 8600 rpm limit, rated at 670 hp at 8400 rpm and 624 N*m at 6300.
  */
 const CHEVROLET_LT6: Partial<EngineSpec> = {
+  // Its fuel injected into the cylinders.
+  directInjection: true,
   cylinders: 8,
   vAngle: 90,
   crankType: 'flatplane',
@@ -3371,6 +3530,8 @@ const CHEVROLET_LT6: Partial<EngineSpec> = {
  * 6400-6600.
  */
 const SUBARU_FA20D: Partial<EngineSpec> = {
+  // Its fuel injected into the cylinders.
+  directInjection: true,
   cylinders: 4,
   vAngle: 180,
   crankType: 'boxer',
@@ -3557,6 +3718,8 @@ const PW_R985: Partial<EngineSpec> = {
   blowerRatio: 10,
   blowerDia: 0.2,
   boostTarget: 0.23e5,
+  // No charge cooler between its blower and its cylinders.
+  intercooler: 0,
   throttleDia: 0.1,
   intakeRunnerLength: 0.9,
   intakeRunnerDia: 0.056,
@@ -3874,11 +4037,35 @@ export const ENGINE_PRESETS: EnginePreset[] = [
       dualClutch: false,
     },
     description:
-      'The 3.5 litre 60\u00b0 V6 in half of Toyota\u2019s range, from the Camry to the Lotus Evora. A split-pin crank is what lets it fire evenly every 120\u00b0, in the order 1-2-3-4-5-6, despite a vee too narrow for that on shared pins; each bank hears every other firing, 240\u00b0 apart, through a manifold of its own. Its rod, valves, cam and cam map are estimates. Variable intake cam timing keeps its torque curve flat. The real one also has a two-stage intake; here a second set of runners gained it little, so it has one.',
+      'The 3.5 litre 60\u00b0 V6 in half of Toyota\u2019s range, from the Camry to the Lotus Evora. A split-pin crank is what lets it fire evenly every 120\u00b0, in the order 1-2-3-4-5-6, despite a vee too narrow for that on shared pins; each bank hears every other firing, 240\u00b0 apart, through a manifold of its own. Its rod, valves, cam and cam map are estimates. Variable intake cam timing keeps its torque curve flat. The real one also has a two-stage intake; here a second set of runners gained it little, so it has one. Its cam and runners are tuned for the Evora\u2019s rating: it makes about 345 N\u00b7m at 4700 rpm and 278 hp at 6400, against the real engine\u2019s 350 N\u00b7m and 276 hp.',
     engine: TOYOTA_2GR,
     pipe: () => fittedExhaust(fullSpec(TOYOTA_2GR)).pipe,
     collector: () => fittedExhaust(fullSpec(TOYOTA_2GR)).collector,
     // Drawn in the editor: a manifold along each bank, the ports' pipes bent into it.
+    graph: () => structuredClone(toyota2grExhaust) as ExhaustGraph,
+  },
+  {
+    name: 'Supercharged V6, Lotus Evora 400',
+    car: {
+      // Estimated: the 2012 Evora's EA60 six-speed and final drive, and the Evora 400's 285/30ZR19 rear
+      // tyres, about 1415 kg unladen. Its tyres grip as a performance summer tyre does, about as the
+      // Corvettes' do, and its gears are changed quickly, for the 4.1 s to 60 mph Lotus claims.
+      name: 'Lotus Evora 400',
+      ratios: [3.538, 1.913, 1.407, 1.091, 0.9697 * (3.238 / 3.777), 0.8611 * (3.238 / 3.777)],
+      finalDrive: 3.777,
+      tyreRadius: 0.327,
+      tyreGrip: 1.3,
+      mass: 1415 + DRIVER_MASS,
+      drive: 'rwd',
+      drivenLoad: 0.61,
+      shiftTime: 0.3,
+      dualClutch: false,
+    },
+    description:
+      'The 2GR above, supercharged as in the Evora 400: an Eaton TVS1740 Roots blower, installed by Edelbrock, belted to turn 1.86 times the crank, its 1.74 litres a turn delivering about 0.40 kg/s at the 7000 rpm peak through a water-to-air charge cooler. Its bypass valve, driven by the ECU, holds the boost at the real engine\u2019s 8.41 psi, and the ECU holds its torque to the rated 409 N\u00b7m, opening the valve through the mid-range to keep the boost down where the engine would make more: the automatic\u2019s 450 N\u00b7m from the same engine suggests the limit is for the manual gearbox rather than the engine. So its torque runs flat at about 409 N\u00b7m from 2500 rpm to 7000, where it makes about 400 hp, as the real engine is rated. Turn the torque limit off for what the engine makes without it: about 513 N\u00b7m at 3500 rpm. The throttle body ahead of the blower is an estimate.',
+    engine: TOYOTA_2GR_EVORA_400,
+    pipe: () => fittedExhaust(fullSpec(TOYOTA_2GR_EVORA_400)).pipe,
+    collector: () => fittedExhaust(fullSpec(TOYOTA_2GR_EVORA_400)).collector,
     graph: () => structuredClone(toyota2grExhaust) as ExhaustGraph,
   },
   {
@@ -3905,6 +4092,35 @@ export const ENGINE_PRESETS: EnginePreset[] = [
     // Tubular headers, 1-3/4 in primaries, run lengthways, each opening out to the collector's bore in its
     // bend as it is drawn. Estimated: 850 mm, tuned with the cam and runners for GM's figures on the dyno as
     // the app draws them; at 600 mm it makes 477 hp.
+    pipe: () => [makeSegment({ kind: 'pipe', length: 0.85, dIn: 0.044 })],
+    collector: () => [
+      makeSegment({ kind: 'cone', length: 0.16, dIn: 0.066, dOut: 0.076 }),
+      makeSegment({ kind: 'pipe', length: 1.0, dIn: 0.076 }),
+      makeSegment({ kind: 'chamber', length: 0.45, dIn: 0.076, dOut: 0.2 }),
+      makeSegment({ kind: 'pipe', length: 0.5, dIn: 0.07 }),
+    ],
+  },
+  {
+    name: 'V8, Chevrolet LT4',
+    car: {
+      // The Tremec TR6070 seven-speed manual with its 2.29 first and a 3.42 final drive, as listed for the
+      // Z06. 335/25ZR20 Michelin Pilot Super Sport rear tyres, 1598 kg.
+      name: 'Chevrolet Corvette Z06 (C7, 2015-19)',
+      ratios: [2.29, 1.61, 1.21, 1.0, 0.81, 0.67, 0.5],
+      finalDrive: 3.42,
+      tyreRadius: 0.338,
+      tyreGrip: TYRE_GRIP.corvette,
+      mass: 1598 + DRIVER_MASS,
+      drive: 'rwd',
+      // Front-engined, 50:50.
+      drivenLoad: 0.5,
+      shiftTime: MANUAL_SHIFT_TIME,
+      dualClutch: false,
+    },
+    description:
+      'The supercharged 6.2 litre small-block in the C7 Corvette Z06: the LT2\u2019s pushrods and two valves a cylinder at 10.0:1, under an Eaton R1740 TVS Roots blower belted to the crank at about three to one. Its four-lobed rotors sweep 1.74 litres a turn whatever the engine\u2019s speed, so the boost comes in from idle and holds level, up to 9.4 psi, and their pockets\u2019 backflow is the whine, eight pulses a turn of the rotors. A bypass valve round the blower opens as the throttle shuts, so off boost it only stirs the air. Water-to-air charge coolers sit between it and the cylinders. It makes about 881 N\u00b7m (650 lb\u00b7ft) at 3600 rpm and 650 hp at 6400, as the real engine does, less what the blower takes to turn it. The cam, runners and exhaust are estimates.',
+    engine: CHEVROLET_LT4,
+    // Estimated: the LT2's headers and silencers.
     pipe: () => [makeSegment({ kind: 'pipe', length: 0.85, dIn: 0.044 })],
     collector: () => [
       makeSegment({ kind: 'cone', length: 0.16, dIn: 0.066, dOut: 0.076 }),

@@ -37,6 +37,8 @@
 //! wastegate, turned by its own turbine. The sound gives each turbo its own voice, a little apart in
 //! speed as two real ones are.
 
+use crate::blower::Blower;
+use crate::displacement_blower::Side;
 use crate::compressor::{ETA_BEST_FLOW, ETA_COMPRESSOR, ETA_FALLOFF, ETA_FLOOR, MIN_SPEED_FRACTION, Wheel, WheelSize};
 use crate::dsp::{Impact, Noise, Resonator};
 use crate::euler_pipe::{DuctEnd, EndState, EulerPipe, EulerPipeOptions, InletKind, OutletKind, ValveState};
@@ -47,7 +49,7 @@ use crate::math::{self, PI, clamp};
 use crate::radiation::{FarField, lighthill_pa};
 use crate::spec::{
     BlowOff, EngineSpec, PipeSegment, SegmentKind, SegmentPartial, charges_per_two_turns, displacement, gas,
-    gas_energy, gas_enthalpy,
+    gas_energy, gas_enthalpy, intake_air_temp,
     gas_temperature, make_segment, speed_of_sound,
 };
 use crate::valve::orifice_mass_flow;
@@ -432,8 +434,40 @@ pub struct TurboOut {
     /// Pressure and temperature of the charge air the throttle draws from, Pa and K.
     pub charge_p: f64,
     pub charge_t: f64,
-    /// What the turbo radiates this sample, Pa at 1 m.
+    /// What the turbo radiates this sample, Pa at 1 m, a blower ahead of it with it.
     pub sound: f64,
+    /// Power a blower ahead of the compressors took from the crank, W.
+    pub blower_power: f64,
+}
+
+/// The volume between a blower ahead of the compressors and their inlets, as a multiple of the engine's
+/// swept volume, and no less than this, m^3.
+const FEED_VOLUME_RATIO: f64 = 0.25;
+const FEED_VOLUME_MIN: f64 = 5e-4;
+
+/// A shaft spun past this share of its full speed opens its wastegate, all the way by `OVERSPEED_BAND` more,
+/// as a speed-sensing boost controller does to keep a turbo in one piece.
+const OVERSPEED: f64 = 1.3;
+const OVERSPEED_BAND: f64 = 0.1;
+
+/// A blower ahead of the compressors, and the air it blows into, that they draw from.
+struct Feed {
+    blower: Blower,
+    mass: f64,
+    energy: f64,
+    volume: f64,
+    crank_omega: f64,
+    opening: f64,
+}
+
+impl Feed {
+    fn pressure(&self) -> f64 {
+        (self.mass * gas::R * self.temp()) / self.volume
+    }
+
+    fn temp(&self) -> f64 {
+        clamp(gas_temperature(self.energy / math::max(self.mass, 1e-9)), 150.0, 1000.0)
+    }
 }
 
 /// Flow out through an open blow-off valve of effective `area`, m^2, from the throttle body at `p2`, Pa,
@@ -577,6 +611,9 @@ pub struct Turbo {
     since_reverse: f64,
     /// The boost the wastegate actuators feel, gauge, Pa.
     sensed_boost: f64,
+    /// A blower ahead of the compressors, which they draw from; or the atmosphere's air, at `inlet_t`, K.
+    feed: Option<Feed>,
+    inlet_t: f64,
 
     // Sound
     noise: Noise,
@@ -610,6 +647,8 @@ impl Turbo {
             energy: mass * gas_energy(gas::T_AMB),
             since_reverse: f64::INFINITY,
             sensed_boost: 0.0,
+            feed: None,
+            inlet_t: intake_air_temp(spec),
             noise: Noise::new(0x7ab0_c3d1 as f64),
             inlet: FarField::new(sample_rate, (2.0 * c) / inlet_radius),
             vent: FarField::new(sample_rate, (2.0 * c) / vent_radius),
@@ -653,6 +692,64 @@ impl Turbo {
         }
         self.rotor_of = rotor_of(&groups, settings.len());
         self.charge = charge;
+        self.inlet_t = intake_air_temp(spec);
+    }
+
+    /// Put `blower` ahead of the compressors, for `spec`, or take it out with `None`. A blower already
+    /// there is resized in place where `spec`'s is of its kind.
+    pub fn set_blower(&mut self, spec: &EngineSpec, on: bool) {
+        if !on {
+            self.feed = None;
+            return;
+        }
+        let volume = math::max(
+            FEED_VOLUME_RATIO * displacement(spec) * math::max(spec.cylinders as f64, 1.0) * charges_per_two_turns(spec),
+            FEED_VOLUME_MIN,
+        );
+        match &mut self.feed {
+            Some(f) if f.blower.kind() == spec.blower_kind => {
+                f.blower.configure(spec);
+                let scale = volume / f.volume;
+                f.mass *= scale;
+                f.energy *= scale;
+                f.volume = volume;
+            }
+            _ => {
+                let Some(mut blower) = Blower::new(spec, self.sample_rate) else {
+                    self.feed = None;
+                    return;
+                };
+                blower.set_twincharged(true);
+                let mass = (gas::P_AMB * volume) / (gas::R * gas::T_AMB);
+                self.feed = Some(Feed {
+                    blower,
+                    mass,
+                    energy: mass * gas_energy(gas::T_AMB),
+                    volume,
+                    crank_omega: (spec.rpm * 2.0 * PI) / 60.0,
+                    opening: spec.throttle,
+                });
+            }
+        }
+    }
+
+    /// The crank's speed a blower ahead of the compressors is turned at next, rad/s, and the throttle's
+    /// opening.
+    pub fn set_blower_drive(&mut self, crank_omega: f64, opening: f64) {
+        if let Some(f) = &mut self.feed {
+            f.crank_omega = crank_omega;
+            f.opening = opening;
+        }
+    }
+
+    /// The blower ahead of the compressors, if there is one.
+    pub fn blower(&self) -> Option<&Blower> {
+        self.feed.as_ref().map(|f| &f.blower)
+    }
+
+    /// The pressure at the compressors' inlets, Pa: the atmosphere's, or what a blower ahead of them makes.
+    pub fn inlet_pressure(&self) -> f64 {
+        self.feed.as_ref().map_or(gas::P_AMB, |f| f.pressure())
     }
 
     /// How many turbos there are.
@@ -686,6 +783,13 @@ impl Turbo {
     /// Mean speed of the turbos' shafts, rev/min.
     pub fn shaft_rpm(&self) -> f64 {
         self.mean(|r| r.wheel.omega) * 60.0 / (2.0 * PI)
+    }
+
+    /// The speed past which turbo `i`'s wastegate is opened to slow its shaft, rev/min, and by which it is
+    /// all the way open.
+    pub fn overspeed_rpm_of(&self, i: usize) -> (f64, f64) {
+        let full = self.rotors[self.rotor_of[i]].size.full_speed * 60.0 / (2.0 * PI);
+        (OVERSPEED * full, (OVERSPEED + OVERSPEED_BAND) * full)
     }
 
     /// Speed of turbo `i`'s shaft, rev/min.
@@ -809,6 +913,12 @@ impl Turbo {
     /// its pressure, Pa.
     pub fn step(&mut self, dt: f64, turbines: &[TurbineResult], throttle_flow: f64, plenum_p: f64) -> TurboOut {
         let charge = self.charge;
+        // What the compressors draw from: the atmosphere, or a blower's feed.
+        let (p1, t1) = match &self.feed {
+            Some(f) => (f.pressure(), f.temp()),
+            None => (gas::P_AMB, self.inlet_t),
+        };
+        let from_feed = self.feed.is_some() || t1 != gas::T_AMB;
         self.sensed_boost += (1.0 - math::exp(-dt / WASTEGATE_SENSE_TAU)) * (self.boost() - self.sensed_boost);
         let boost = self.sensed_boost;
         let p2 = self.charge_pressure();
@@ -848,13 +958,18 @@ impl Turbo {
             // how far that is over the target, with a trim that brings the mean onto it ---
             let error = (boost - size.boost_target) / (WASTEGATE_BAND_SHARE * size.boost_target);
             r.boost_trim = clamp(r.boost_trim + (dt / BOOST_TRIM_TAU) * error, 0.0, 1.0);
-            let wg_target = clamp(r.boost_trim + error, 0.0, 1.0);
+            // And, spun past its limit, opened to slow it.
+            let over = clamp((r.wheel.omega / size.full_speed - OVERSPEED) / OVERSPEED_BAND, 0.0, 1.0);
+            let wg_target = math::max(clamp(r.boost_trim + error, 0.0, 1.0), over);
             r.wastegate += (dt / WASTEGATE_TAU) * (wg_target - r.wastegate);
             r.wastegate = clamp(r.wastegate, 0.0, 1.0);
 
             // --- Compressor and its charge pipe: each substep, the face of the pipe passes what the duct
             // delivers, and the wheel and the duct's air answer the pressure there ---
             r.wheel.set_speed_line(0.0);
+            if from_feed {
+                r.wheel.density = clamp((p1 / t1) / (gas::P_AMB / gas::T_AMB), 0.02, 4.0);
+            }
             let rho2 = p2 / (gas::R * t2);
             r.pipe.set_reservoir(p2, rho2, math::sqrt((gas::GAMMA_EXH * p2) / rho2));
             let substeps = r.pipe.substeps_for(dt);
@@ -875,7 +990,7 @@ impl Turbo {
                 pipe.end_step_set(&still);
                 pipe.after_step(h);
                 flow += m;
-                r.wheel.advance(h, m, gas::P_AMB, gas::P_AMB + g);
+                r.wheel.advance(h, m, p1, gas::P_AMB + g);
             }
             let inv = 1.0 / substeps as f64;
             if r.pipe.recover_if_broken() {
@@ -886,10 +1001,10 @@ impl Turbo {
             r.delivered = delivered * inv;
             r.delivered_h = delivered_h * inv;
             let m_c = r.wheel.flow;
-            let pr = (gas::P_AMB + r.wheel.wheel_rise(m_c)) / gas::P_AMB;
+            let pr = (p1 + r.wheel.wheel_rise(m_c)) / p1;
             let heating = (math::pow(pr, (GAMMA_AIR - 1.0) / GAMMA_AIR) - 1.0) / r.wheel.efficiency(m_c);
-            let p_compressor = m_c.abs() * CP_AIR * gas::T_AMB * heating;
-            let t_out = gas::T_AMB * (1.0 + heating);
+            let p_compressor = m_c.abs() * CP_AIR * t1 * heating;
+            let t_out = t1 * (1.0 + heating);
             r.delivery_t = t_out - size.intercooler * (t_out - gas::T_AMB);
             reversed |= m_c < 0.0;
 
@@ -941,9 +1056,38 @@ impl Turbo {
             self.energy = e_min;
         }
 
-        let sound = self.sound(p2, t2);
+        // A blower ahead of the compressors: drawing from the atmosphere into its feed, which the compressors
+        // draw from, its bypass flap round it, held by the boost they make together.
+        let mut blower_power = 0.0;
+        let mut blower_sound = 0.0;
+        if let Some(f) = &mut self.feed {
+            let drawn: f64 = self.rotors.iter().map(|r| r.wheel.flow).sum();
+            let (pf, tf) = (f.pressure(), f.temp());
+            let ambient = Side { p: gas::P_AMB, t: self.inlet_t, v: 1e3 };
+            let feed = Side { p: pf, t: tf, v: f.volume };
+            let out = f.blower.advance(dt, f.crank_omega, f.opening, p2, ambient, feed);
+            let h_f = gas_enthalpy(tf);
+            let (m, q) = (out.flow, out.bypass);
+            let mut dm = -drawn;
+            let mut de = -drawn * h_f;
+            dm += m;
+            de += m * if m >= 0.0 { gas_enthalpy(out.t_out) } else { h_f };
+            dm -= q;
+            de -= q * if q >= 0.0 { h_f } else { gas_enthalpy(gas::T_AMB) };
+            f.mass += dm * dt;
+            f.energy += de * dt;
+            let floor = 0.05 * (gas::P_AMB * f.volume) / (gas::R * gas::T_AMB);
+            if !(f.mass >= floor && f.energy.is_finite()) {
+                f.mass = floor.max(if f.mass.is_finite() { f.mass } else { floor });
+                f.energy = f.mass * gas_energy(gas::T_AMB);
+            }
+            blower_power = out.power;
+            blower_sound = f.blower.sound(m);
+        }
+
+        let sound = self.sound(p2, t2) + blower_sound;
         self.last_sound = sound;
-        TurboOut { charge_p: self.charge_pressure(), charge_t: self.charge_temp(), sound }
+        TurboOut { charge_p: self.charge_pressure(), charge_t: self.charge_temp(), sound, blower_power }
     }
 
     /// What the turbos radiate, Pa at 1 m: the compressor inlets' flow, carrying the blades' whine and

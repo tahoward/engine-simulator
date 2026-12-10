@@ -103,6 +103,35 @@ pub enum BlowOff {
     None,
 }
 
+/// What a geared blower is: a centrifugal impeller, or one of the positive-displacement kinds, which sweep
+/// a fixed volume of air each turn of their rotors. See `blower` and `displacement_blower`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BlowerKind {
+    #[default]
+    Centrifugal,
+    /// Two meshing lobed rotors that carry the air round their casing and compress none of it on the way:
+    /// it is compressed by the plenum's air flowing back into each pocket as it opens to the outlet.
+    Roots,
+    /// A twin-screw: meshing helical rotors that close each pocket and shrink it before it opens, by their
+    /// built-in volume ratio.
+    Screw,
+}
+
+/// Where a geared blower sits on an engine that also has turbos. See `blower`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BlowerPosition {
+    /// Behind the throttle, blowing into the plenum: with turbos, fed their charge air, so the two
+    /// compound, as a drag car's turbos blowing into its Roots blower.
+    #[default]
+    AfterThrottle,
+    /// Ahead of the turbos' compressors, drawing from the atmosphere and blowing into them, a bypass flap
+    /// round it, as a twincharged road car's: it fills in the boost before the turbos spool. Without turbos,
+    /// behind the throttle.
+    BeforeTurbo,
+}
+
 /// How the engine turns its charges into motion. See `is_rotary`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -321,10 +350,37 @@ pub struct EngineSpec {
     pub turbo_noise: f64,
 
     // --- Geared blower ---
-    /// Turns of a centrifugal blower's impeller for each of the crank's, 0 for no blower; and its
-    /// impeller's tip diameter, m, 0 for it to be sized: see `blower.rs`.
+    /// Turns of a blower's impeller or rotors for each of the crank's, 0 for no blower, and what kind it
+    /// is. A centrifugal one's impeller tip diameter, m, and a positive-displacement one's volume swept for
+    /// each turn of its rotors, m^3: each 0 for it to be sized for the boost target at the rev limit. See
+    /// `blower.rs` and `displacement_blower.rs`.
     pub blower_ratio: f64,
+    pub blower_kind: BlowerKind,
     pub blower_dia: f64,
+    pub blower_displacement: f64,
+    /// Where the blower sits on an engine with turbos too; and the crank speed, rev/min, its clutch lets
+    /// it go above, 0 for none, its bypass then open.
+    pub blower_position: BlowerPosition,
+    pub blower_clutch_rpm: f64,
+    /// Whether the blower's bypass valve holds the boost at `boost_target`, as an ECU-driven valve can,
+    /// opening as far as it takes; it always does with turbos too.
+    pub blower_boost_control: bool,
+    /// The most brake torque the ECU lets the engine make, N*m, 0 for no limit: on a blown engine, by lowering
+    /// the boost its bypass valve holds wherever the engine would make more, as a calibration protecting its
+    /// gearbox does.
+    pub torque_limit: f64,
+
+    // --- Knock ---
+    /// The gasoline's research octane number; and whether a knock sensor retards the spark when the end
+    /// gas autoignites, as an engine's ignition does, or lets it knock. See `cylinder::end_gas`.
+    pub octane: f64,
+    pub knock_control: bool,
+    /// The temperature of the air the intake draws, K, 0 for the atmosphere's: under a bonnet, or heated on
+    /// its way to the throttle.
+    pub intake_air_temp: f64,
+    /// Whether the fuel is injected into the cylinder rather than its port, cooling the charge as it
+    /// evaporates, which keeps its end gas further from knocking.
+    pub direct_injection: bool,
 
     // --- Operating point ---
     pub rpm: f64,
@@ -440,7 +496,17 @@ impl Default for EngineSpec {
             blow_off: BlowOff::Atmospheric,
             turbo_noise: 1.0,
             blower_ratio: 0.0,
+            blower_kind: BlowerKind::Centrifugal,
             blower_dia: 0.0,
+            blower_displacement: 0.0,
+            blower_position: BlowerPosition::AfterThrottle,
+            blower_clutch_rpm: 0.0,
+            blower_boost_control: false,
+            torque_limit: 0.0,
+            octane: 98.0,
+            knock_control: true,
+            intake_air_temp: 0.0,
+            direct_injection: false,
 
             rpm: 3200.0,
             rev_limit: 7000.0,
@@ -599,6 +665,9 @@ pub struct EngineSnapshot {
     pub afterfires: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub crackle: bool,
+    /// How far the knock control has the spark retarded, on average over the cylinders, deg.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub knock_retard: f64,
     /// The turbocharger's state, on a turbocharged engine only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turbo: Option<TurboSnapshot>,
@@ -607,19 +676,27 @@ pub struct EngineSnapshot {
     pub blower: Option<BlowerSnapshot>,
 }
 
+fn is_zero_f64(x: &f64) -> bool {
+    *x == 0.0
+}
+
 /// A geared blower's state, sent with each snapshot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BlowerSnapshot {
+    pub kind: BlowerKind,
     /// Plenum pressure, gauge, Pa.
     pub manifold: f64,
-    /// The impeller's speed, rev/min.
-    pub impeller_rpm: f64,
+    /// The impeller's or the rotors' speed, rev/min.
+    pub rotor_rpm: f64,
     /// The pressure rise it makes, Pa, and the power it takes from the crank, W.
     pub rise: f64,
     pub power: f64,
-    /// Its rotating stall's amplitude, 0 to 1.
+    /// Its rotating stall's amplitude, 0 to 1: none on a positive-displacement blower.
     pub stall: f64,
+    /// Whether its clutch has it turning, and how far its bypass valve is open, 0..1.
+    pub engaged: bool,
+    pub bypass: f64,
 }
 
 /// A turbocharger's state, sent with each snapshot.
@@ -771,6 +848,11 @@ pub const CV_REF: f64 = CV_AT_500 + CV_SLOPE * (T_REF - 500.0);
 /// cv at `t` (K), J/(kg*K).
 pub fn gas_cv(t: f64) -> f64 {
     CV_REF + CV_SLOPE * (t - T_REF)
+}
+
+/// The temperature of the air the intake draws, K: `intake_air_temp`, or the atmosphere's where it is 0.
+pub fn intake_air_temp(spec: &EngineSpec) -> f64 {
+    if spec.intake_air_temp > 0.0 { spec.intake_air_temp } else { gas::T_AMB }
 }
 
 /// Ratio of specific heats at `t` (K).

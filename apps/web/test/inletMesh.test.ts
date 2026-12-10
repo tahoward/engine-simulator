@@ -123,3 +123,47 @@ describe('dual plenums', () => {
     }
   });
 });
+
+describe('a Roots blower or a twin-screw', () => {
+  const lt4 = ENGINE_PRESETS.find((p) => p.name === 'V8, Chevrolet LT4')!;
+  for (const kind of ['roots', 'screw'] as const) {
+    it(`is cast with the plenum's top and fed through its throttle body, clear of the airbox (${kind})`, () => {
+      const spec = { ...presetEngine(lt4, defaultConfig().engine), blowerKind: kind };
+      const l = inletLayout(spec);
+      const rc = l.rotors!;
+      const { centre, size } = l.plenum;
+      const plenumTop = centre.y + size.y / 2;
+      // Sunk into the lid on the plenum's top, the lid down into the plenum.
+      expect(rc.axisY - rc.halfHeight).toBeLessThan(rc.lidTop);
+      expect(rc.lidBottom).toBeLessThan(plenumTop);
+      // The case the plenum's length, from its front.
+      expect(rc.front).toBeCloseTo(centre.z - size.z / 2, 9);
+      expect(rc.back).toBeGreaterThan(centre.z + size.z / 2 - 0.03);
+      // The throttle body on the case's front, on the rotors' axis, not below them; and the pulley below the
+      // throttle body, clear of it.
+      const t = l.throttles[0]!;
+      const throttleR = t.bore / 2;
+      expect(t.centre.y).toBeCloseTo(rc.axisY, 9);
+      expect(rc.pulley.y + rc.pulleyRadius).toBeLessThan(t.centre.y - throttleR);
+      // The pulley the crank's 200 mm over the gear: the LT4's 66 mm at 3.03 to 1, smaller geared higher.
+      expect(2 * rc.pulleyRadius).toBeCloseTo(0.2 / spec.blowerRatio, 9);
+      const higher = inletLayout({ ...spec, blowerRatio: 4 }).rotors!;
+      expect(higher.pulleyRadius).toBeLessThan(rc.pulleyRadius);
+      const bigger = inletLayout({ ...spec, blowerDisplacement: 2.65e-3 }).rotors!;
+      expect(bigger.pulleyRadius).toBeCloseTo(rc.pulleyRadius, 9);
+      // The airbox and its tube clear of the casting.
+      const casting = new THREE.Box3(
+        new THREE.Vector3(centre.x - rc.halfWidth, rc.lidBottom, centre.z - size.z / 2),
+        new THREE.Vector3(centre.x + rc.halfWidth, rc.top, rc.back + 0.02),
+      );
+      for (const tract of l.tracts) {
+        const box = new THREE.Box3().setFromCenterAndSize(tract.airbox.centre, tract.airbox.size);
+        expect(box.intersectsBox(casting)).toBe(false);
+        for (let i = 0; i <= 50; i++) {
+          const p = tract.tube.getPointAt(i / 50);
+          expect(casting.distanceToPoint(p), `tube at ${i / 50}`).toBeGreaterThan(0);
+        }
+      }
+    });
+  }
+});

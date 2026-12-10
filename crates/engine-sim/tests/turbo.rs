@@ -103,11 +103,12 @@ fn builds_boost_with_the_exhaust_and_the_wastegate_holds_it() {
 }
 
 /// A higher target is reached too, and makes more torque: the turbine's nozzle is sized for it, and
-/// the turbo left on auto for the airflow it brings.
+/// the turbo left on auto for the airflow it brings, on a fuel that does not knock on it.
 #[test]
 fn reaches_a_higher_boost_target() {
     let at = |target: f64| {
-        let mut sim = rb26(json!({ "throttle": 1, "rpm": 4000, "boostTarget": target * 1e5, "turboSize": 0 }));
+        // On race fuel: on 98 RON its 8.5:1 knocks at 2 bar, and its spark is retarded for it.
+        let mut sim = rb26(json!({ "throttle": 1, "rpm": 4000, "boostTarget": target * 1e5, "turboSize": 0, "octane": 112 }));
         sim.render(4 * FS as usize);
         let n = FS as usize / 2;
         let (mut t, mut b) = (0.0, 0.0);

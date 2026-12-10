@@ -16,6 +16,7 @@
 //! them join them above a set speed, into one box.
 
 use crate::blower::{Blower, EYE_VOLUME_RATIO};
+use crate::displacement_blower::Side;
 use crate::geometry::deck_height;
 use crate::intake::Runner;
 use crate::radial::cylinder_angle;
@@ -382,6 +383,10 @@ pub struct IntakePlenum {
     blower: Option<Blower>,
     eye: Zone,
     crank_omega: f64,
+    /// The effectiveness of the charge cooler after the blower, 0..1.
+    intercooler: f64,
+    /// Whether a blower is here at all: not when it is ahead of the turbos instead.
+    blower_here: bool,
 }
 
 impl IntakePlenum {
@@ -408,6 +413,8 @@ impl IntakePlenum {
             blower: Blower::new(spec, sample_rate),
             eye: Zone::ambient(eye_volume_of(spec)),
             crank_omega: (spec.rpm * 2.0 * PI) / 60.0,
+            intercooler: clamp(spec.intercooler, 0.0, 1.0),
+            blower_here: true,
         };
         plenum.reset();
         plenum
@@ -418,6 +425,35 @@ impl IntakePlenum {
         self.blower.as_ref()
     }
 
+    /// Whether the blower `spec` has is here, behind the throttle, or ahead of the turbos instead; and
+    /// whether there are turbos, so its bypass valve holds the boost.
+    pub fn set_blower_place(&mut self, spec: &EngineSpec, here: bool, twincharged: bool) {
+        if here != self.blower_here {
+            self.blower_here = here;
+            if !here {
+                self.blower = None;
+            } else if spec.blower_ratio > 0.0 {
+                self.blower = Blower::new(spec, self.sample_rate);
+                self.eye = Zone::ambient(eye_volume_of(spec));
+            }
+        }
+        if let Some(b) = &mut self.blower {
+            b.set_twincharged(twincharged);
+        }
+    }
+
+    /// The most boost, gauge, Pa, the blower's bypass valve may hold, for a torque limit: infinite for none.
+    pub fn set_boost_ceiling(&mut self, ceiling: f64) {
+        if let Some(b) = &mut self.blower {
+            b.set_boost_ceiling(ceiling);
+        }
+    }
+
+    /// The throttle plate's opening, 0..1.
+    pub fn opening(&self) -> f64 {
+        self.opening
+    }
+
     /// The crank's speed the blower is turned at next, rad/s.
     pub fn set_crank_speed(&mut self, omega: f64) {
         self.crank_omega = omega;
@@ -425,7 +461,7 @@ impl IntakePlenum {
 
     /// The blower's impeller's inertia as the crank feels it, geared up, kg*m^2: none without one.
     pub fn blower_inertia(&self) -> f64 {
-        self.blower.as_ref().map_or(0.0, |b| b.size.reflected_inertia)
+        self.blower.as_ref().map_or(0.0, |b| b.reflected_inertia())
     }
 
     /// Power the blower last took from the crank, W.
@@ -467,8 +503,10 @@ impl IntakePlenum {
     /// Rebuild geometry in place. Its gas is kept: at the same state, where only the throttle changed, or
     /// at its mean pressure, temperature and composition through a plenum of a new shape.
     pub fn set_geometry(&mut self, spec: &EngineSpec) {
-        match (&mut self.blower, spec.blower_ratio > 0.0) {
-            (Some(b), true) => b.configure(spec),
+        self.intercooler = clamp(spec.intercooler, 0.0, 1.0);
+        match (&mut self.blower, spec.blower_ratio > 0.0 && self.blower_here) {
+            (Some(b), true) if b.kind() == spec.blower_kind => b.configure(spec),
+            (Some(_), true) => self.blower = Blower::new(spec, self.sample_rate),
             (None, true) => {
                 self.blower = Blower::new(spec, self.sample_rate);
                 self.eye = Zone::ambient(eye_volume_of(spec));
@@ -656,6 +694,7 @@ impl IntakePlenum {
         let (dx, damping, area) = (self.dx, self.damping, self.area);
         let mut throttle_flow = 0.0;
         let crank_omega = self.crank_omega;
+        let (opening, intercooler) = (self.opening, self.intercooler);
         let eye = &mut self.eye;
         let blower = &mut self.blower;
         let mut eye_change = [0.0; 4];
@@ -755,7 +794,10 @@ impl IntakePlenum {
                 let feeds = if row.ring { n } else { 1 };
                 let mean_p = row.zones[..feeds].iter().map(|z| z.pressure()).sum::<f64>() / feeds as f64;
                 let mean_t = row.zones[..feeds].iter().map(|z| z.temp()).sum::<f64>() / feeds as f64;
-                let out = blower.advance(dt, crank_omega, eye.pressure(), eye.temp(), mean_p, mean_t);
+                let feed_v = row.zones[..feeds].iter().map(|z| z.volume).sum::<f64>();
+                let eye_side = Side { p: eye.pressure(), t: eye.temp(), v: eye.volume };
+                let out_side = Side { p: mean_p, t: mean_t, v: feed_v };
+                let out = blower.advance(dt, crank_omega, opening, mean_p, eye_side, out_side);
                 let m = out.flow;
                 if m >= 0.0 {
                     let moved = [m, m * gas_enthalpy(eye.temp()), m * eye.burned(), m * eye.fuel()];
@@ -763,7 +805,9 @@ impl IntakePlenum {
                         eye_change[k] -= moved[k];
                     }
                     let share = 1.0 / feeds as f64;
-                    let h_out = gas_enthalpy(out.t_out);
+                    // Through the charge cooler, toward the atmosphere's temperature.
+                    let t_cooled = out.t_out - intercooler * math::max(out.t_out - gas::T_AMB, 0.0);
+                    let h_out = gas_enthalpy(t_cooled);
                     for z in 0..feeds {
                         let c = &mut row.change[z];
                         c[0] += m * share;
@@ -786,6 +830,20 @@ impl IntakePlenum {
                         eye_change[1] += q * h_out;
                         eye_change[2] += q * zone.burned();
                         eye_change[3] += q * zone.fuel();
+                    }
+                }
+                // The bypass valve, from the plenum back to the eye round the blower, or the other way.
+                let q = out.bypass;
+                if q != 0.0 {
+                    let share = 1.0 / feeds as f64;
+                    for z in 0..feeds {
+                        let from = if q >= 0.0 { row.zones[z] } else { *eye };
+                        let qz = q * share;
+                        let moved = [qz, qz * gas_enthalpy(from.temp()), qz * from.burned(), qz * from.fuel()];
+                        for k in 0..4 {
+                            row.change[z][k] -= moved[k];
+                            eye_change[k] += moved[k];
+                        }
                     }
                 }
             }

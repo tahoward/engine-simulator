@@ -171,7 +171,8 @@ fn advance_map_retards_where_the_burn_is_quick_and_advances_where_it_is_slow() {
 #[test]
 fn advance_map_holds_the_spark_where_it_is_set_with_the_map_off() {
     let nominal = 720.0 - default_engine().ignition;
-    assert_close(advance(json!({ "throttle": 1, "rpm": 1000, "advanceCurve": false })), nominal, 9.0);
+    // Its knock control off: wide open at 1000 rpm on a fixed 25 degrees, it knocks.
+    assert_close(advance(json!({ "throttle": 1, "rpm": 1000, "advanceCurve": false, "knockControl": false })), nominal, 9.0);
 }
 
 // --- mixture ---
@@ -277,4 +278,27 @@ fn valves_per_cylinder_let_a_four_valve_head_breathe_at_high_rpm_where_one_valve
     let (four, two) = (four_high / four_low, two_high / two_low);
     assert!(four > 0.75, "four {four}");
     assert!(two < four - 0.2, "two {two} four {four}");
+}
+
+/// Retarded from its best, a charge burns on into the expansion, in thinner, cooler gas with its turbulence
+/// dying, so it burns slower and later and makes less: on the LT2 at 5150 rpm, about 4% less 10 degrees
+/// retarded and 15 to 20% less 20 degrees retarded, as a real engine's torque falls with its spark. And
+/// the burn lengthens as it is retarded past where it is best.
+#[test]
+fn retarding_the_spark_from_its_best_costs_what_it_does_on_a_real_engine() {
+    let at = |ignition: f64| {
+        let mut sim = crate::common::held(
+            "V8, Chevrolet LT2",
+            5150.0,
+            json!({ "advanceCurve": false, "knockControl": false, "ignition": ignition }),
+        );
+        sim.render(2 * crate::common::FS as usize);
+        (crate::common::gas_torque(&mut sim), sim.cylinders()[0].burn_angle)
+    };
+    let [(best, burn_best), (ten, _), (twenty, burn_late)] =
+        crate::common::par([698.0, 708.0, 718.0], |&ig| at(ig));
+    let (loss_10, loss_20) = (1.0 - ten / best, 1.0 - twenty / best);
+    assert!(loss_10 > 0.025 && loss_10 < 0.06, "{loss_10} lost 10 degrees retarded");
+    assert!(loss_20 > 0.12 && loss_20 < 0.22, "{loss_20} lost 20 degrees retarded");
+    assert!(burn_late > burn_best + 5.0, "the burn {burn_late} deg retarded against {burn_best} at its best");
 }

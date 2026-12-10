@@ -92,6 +92,36 @@ export interface InletLayout {
    * crank's axis, into its blower's eye where it has one. Then `plenum` is the box round it.
    */
   ring?: { centre: THREE.Vector3; radius: number; tube: number; blower: boolean };
+  /** A Roots blower's or a twin-screw's casing, cast with the plenum's top, where it has one. */
+  rotors?: RotorCase;
+}
+
+/**
+ * A Roots blower's or a twin-screw's casing as drawn, m, cast with the top of the plenum it blows into, as
+ * an LT4's is: the rotor case the plenum's length, sunk into a lid over the plenum, the throttle body bolted
+ * to its front, and below that, on the plenum's front, the nose its drive shaft runs out of to its pulley.
+ */
+export interface RotorCase {
+  kind: 'roots' | 'screw';
+  /** The rotors' bores' radius, and the case's half width and half height round them. */
+  radius: number;
+  halfWidth: number;
+  halfHeight: number;
+  /** The case's axis' height, and where it runs from, the plenum's front, to its back. */
+  axisY: number;
+  front: number;
+  back: number;
+  /**
+   * The lid: from under the plenum's top at its lowest, tapered back, to its own top, where it is the case's
+   * width.
+   */
+  lidBottom: number;
+  lidTop: number;
+  /** The pulley's middle on the plenum's front, and its radius. */
+  pulley: THREE.Vector3;
+  pulleyRadius: number;
+  /** The highest of it all. */
+  top: number;
 }
 
 /** One inlet tract as drawn. */
@@ -442,8 +472,12 @@ export function inletLayout(spec: EngineSpec): InletLayout {
   // has none.
   const throttleLength = spec.fuel === 'diesel' ? 0 : 0.05 + bore * 0.3;
   const plenumFront = centre.z - length / 2;
+  // A Roots blower or a twin-screw cast with the plenum's top takes the throttle body on its case's front,
+  // on its rotors' axis.
+  const rotors = rotorCasing(spec, centre, plenum.size, taper?.drop ?? 0, bore);
+  const throttleY = rotors ? rotors.axisY : centre.y;
   const throttles = sides.map((side) => ({
-    centre: new THREE.Vector3(centre.x + (side * width) / 4, centre.y, plenumFront - throttleLength / 2),
+    centre: new THREE.Vector3(centre.x + (side * width) / 4, throttleY, plenumFront - throttleLength / 2),
     bore,
     length: throttleLength,
   }));
@@ -471,7 +505,8 @@ export function inletLayout(spec: EngineSpec): InletLayout {
   const boxHeight = Math.sqrt(area / 1.5);
   const depth = boxHeight * 1.5;
   const heads = Math.max(shell.top, valvetrainTop(spec)) * Math.cos(shell.straddle);
-  const boxY = Math.max(centre.y + height / 2, heads) + boxHeight / 2 + 0.03;
+  // Clear of a Roots blower's or a twin-screw's case on the plenum, where it has one.
+  const boxY = Math.max(centre.y + height / 2, rotors?.top ?? 0, heads) + boxHeight / 2 + 0.03;
   const boxZ = front + depth / 2;
   const forwards = new THREE.Vector3(0, 0, -1);
   const snorkelArea = (Math.PI * snorkelDiaOf(spec) ** 2) / 4;
@@ -532,6 +567,59 @@ export function inletLayout(spec: EngineSpec): InletLayout {
     tubeRadius: bore / 2,
     snorkelArea,
     segments,
+    rotors,
+  };
+}
+
+/** The wall round a positive-displacement blower's rotor bores, m. */
+const ROTOR_CASE_WALL = 0.008;
+/** The crank pulley's diameter a positive-displacement blower's belt runs on, m: a small-block's, 8 in. */
+const CRANK_PULLEY_DIA = 0.2;
+
+/**
+ * A Roots blower's or a twin-screw's casing on a plenum, centred at `centre`, `size`, its top lowered towards
+ * its back by `drop`, its throttle body `bore` across: the rotors sized for the air they sweep a turn, an
+ * Eaton TVS's about 2.3 r^2 L, `r` their bores' radius and `L` their length, 1.74 L in 55 mm bores 250 mm
+ * long, which makes its case about 220 mm across.
+ */
+function rotorCasing(spec: EngineSpec, centre: THREE.Vector3, size: THREE.Vector3, drop: number, bore: number): RotorCase | undefined {
+  if (!(spec.blowerRatio > 0) || spec.blowerKind === 'centrifugal') return undefined;
+  const screw = spec.blowerKind === 'screw';
+  const top = centre.y + size.y / 2;
+  const plenumFront = centre.z - size.z / 2;
+  const back = centre.z + size.z / 2 - 0.015;
+  const throttleR = bore / 2 + THROTTLE_WALL;
+  const front = plenumFront;
+  // The rotors as long as a TVS's for the air they sweep, 250 mm for 1.74 L, going as its cube root, and
+  // their bores sized to sweep it; the case runs on the plenum's length past them.
+  const swept = spec.blowerDisplacement > 0 ? spec.blowerDisplacement : 1.5e-3;
+  const rotorLength = Math.min(0.25 * Math.cbrt(swept / 1.74e-3), back - front);
+  const r = Math.min(Math.max(Math.sqrt(swept / (2.3 * Math.max(rotorLength, 0.05))), 0.03), size.x);
+  const halfWidth = 1.85 * r + ROTOR_CASE_WALL;
+  const halfHeight = (screw ? 1.12 : 1) * r + ROTOR_CASE_WALL;
+  // Its lower third sunk into the lid, the lid just over the plenum's top.
+  const axisY = top + 0.7 * halfHeight;
+  const lidTop = top + 0.012;
+  // The throttle body on the case's front, on its axis; the pulley below it with a belt's width between,
+  // on the plenum's front. The belt turns the rotors `blowerRatio` times the crank, so the pulley is the
+  // crank's over that, no bigger than fits between the throttle body and the plenum's bottom.
+  const room = (axisY - throttleR - 0.012 - (centre.y - size.y / 2)) / 2;
+  const pulleyRadius = Math.max(Math.min(CRANK_PULLEY_DIA / spec.blowerRatio / 2, room), 0.015);
+  const lowest = centre.y - size.y / 2 + pulleyRadius;
+  const pulley = new THREE.Vector3(centre.x, Math.max(axisY - throttleR - pulleyRadius - 0.012, lowest), plenumFront);
+  return {
+    kind: spec.blowerKind,
+    radius: r,
+    halfWidth,
+    halfHeight,
+    axisY,
+    front,
+    back,
+    lidBottom: top - drop - 0.004,
+    lidTop,
+    pulley,
+    pulleyRadius,
+    top: axisY + Math.max(halfHeight + 0.006, throttleR + 0.008),
   };
 }
 

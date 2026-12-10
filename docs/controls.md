@@ -166,11 +166,34 @@ speeding up its own flywheel, and the curve comes out close to what the engine m
 
 ## Intake
 
-- **Blower gear** puts a centrifugal blower behind the throttle, geared to turn this many times for each of
-  the crank's turns, as a radial's in its rear case: the R-985's turns at 10:1. **Impeller diameter** is its
-  tip's, and auto sizes it to make the boost target at the rev limit. The line above them reads the
-  manifold pressure in inches of mercury, the impeller's speed and the power it takes from the crank. See
-  [The geared blower](engine.md#the-geared-blower).
+- **Blower gear** puts a blower behind the throttle, geared or belted to turn this many times for each of
+  the crank's turns: the R-985's impeller at 10:1, the LT4's Roots blower at about 3:1. With it above 0:
+  - **Blower** picks its kind: centrifugal, Roots or twin-screw.
+  - **Impeller diameter** is a centrifugal one's tip diameter. Auto sizes it to make the boost target at
+    the rev limit.
+  - **Blower displacement** is what a Roots blower's or a twin-screw's rotors sweep each turn, in litres.
+    Auto sizes it to make the boost target at the rev limit.
+  - **Charge cooler** is how much of the blower's heating a cooler after it takes back out: the same
+    setting as a turbo's intercooler.
+  - **With turbos** says where the blower sits on an engine with turbos too: behind the throttle, the
+    turbos blowing into it, or ahead of them, blowing into their compressors. Either way its bypass valve
+    then holds the boost target. See [Twincharging](engine.md#twincharging).
+  - **Blower clutch** lets the blower go above this speed, its rotors running down and its bypass open,
+    and takes it back 300 rpm below. None keeps it turning with the crank.
+  - **Blower boost control** drives the blower's bypass valve to hold **Blower boost target**, as an
+    ECU-driven valve can: shut below the target, the blower making all it can, and opening above it to
+    spill the rest. The target is the engine's boost target, which turbos on the engine's own settings
+    hold too. With turbos the valve always holds it.
+  - **Torque limit** is the most brake torque the ECU lets the engine make, as a calibration protecting
+    its gearbox does. It lowers the boost the bypass valve holds wherever the engine would make more, so
+    the torque runs flat at the limit. None leaves the torque to the engine.
+- **Intake air** is the temperature of the air the intake draws, from the atmosphere's 20 °C up. Hotter
+  air is thinner, so a blower or a turbo moves less of it, and the charge is nearer to knocking.
+
+  The line above them reads a centrifugal blower's manifold pressure in inches of mercury, or a Roots
+  blower's or a twin-screw's boost in psi, with the impeller's or rotors' speed and the power it takes from
+  the crank, and whether its clutch is out or its bypass open. See [The geared blower](engine.md#the-geared-blower) and
+  [The positive-displacement blower](engine.md#the-positive-displacement-blower).
 - **Intake runner length** and **Intake runner bore** size each cylinder's runner from the plenum
   to its valve. At 0 they are sized for the engine: the bore from the valves, the length tuned to
   three quarters of the rev limit. Longer makes more low-rpm torque, shorter more high-rpm power.
@@ -260,8 +283,9 @@ valves, the flutter and the wastegates. See [The turbocharger's sounds](acoustic
 - **Fuel** is gasoline or diesel. Gasoline is port-injected and lit by the spark, with the throttle
   setting the air. Diesel has no throttle: the **Pedal** sets the fuel, injected into the cylinder
   and lit by compression. A diesel wants a compression ratio of 15:1 or more to light. See
-  [The diesel](engine.md#the-diesel). On a diesel, **Mixture**, **Overrun fuel cut** and the
-  crackle map are hidden, since it has none of them, and these take their place:
+  [The diesel](engine.md#the-diesel). On a diesel, **Mixture**, **Octane**, **Knock control**,
+  **Direct injection**, **Overrun fuel cut** and the crackle map are hidden, since it has none of
+  them, and these take their place:
     - **Injection timing**, in place of **Ignition advance**: where the injection starts. The fuel
       lights a few degrees later, after its ignition delay.
     - **Smoke limit**: the richest it is fuelled at full pedal, as λ. Off boost this sets the torque.
@@ -277,6 +301,13 @@ valves, the flutter and the wastegates. See [The turbocharger's sounds](acoustic
   10 m/s mean piston speed. Each cycle burns faster or slower than this from its own flame speed.
 - **Mixture** sets λ, the air-fuel ratio as a multiple of stoichiometric: below 1 rich, above 1
   lean.
+- **Octane** is the gasoline's research octane number: 95 regular, 98 super, 108 and up race fuel. The
+  lower it is, the sooner the engine knocks.
+- **Knock control** retards the spark as the engine knocks, as a knock sensor does, and brings it back
+  as it stops. The line above **Octane** reads how far it has the spark retarded. Off, the engine
+  knocks, and its chambers ring with the pinging. See [Knock](engine.md#knock).
+- **Direct injection** injects the fuel into the cylinders, cooling the charge as it evaporates, which
+  keeps it further from knocking.
 - **Overrun fuel cut** stops the fuel with the throttle shut above 1500 rpm, until the engine
   drops below 1200 or the throttle opens. Above an 800 rpm idle, both are 700 and 400 rpm above the
   idle speed instead. Off, it behaves like a carburettor and keeps firing weakly.

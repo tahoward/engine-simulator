@@ -85,6 +85,7 @@ crates/engine-sim/src/          the simulation
   plenum.rs  intake.rs          the finite intake plenum, and the runners from it to each valve
   compressor.rs                 the centrifugal compressor wheel the turbo and the blower share
   turbo.rs  blower.rs           the turbocharger, and the blower geared to the crank
+  displacement_blower.rs        the Roots blower and the twin-screw
   drivetrain.rs                 the launch: clutch, gearbox, driven wheels and tyres, and the car on the strip
   euler_pipe.rs                 one duct: MUSCL-Hancock + HLLC, walls, thermal, radiation
   exhaust_system.rs             the exhaust graph: every duct and the junctions between them
