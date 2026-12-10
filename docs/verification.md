@@ -175,10 +175,12 @@ nothing; `-- idle:: --ignored --nocapture` runs them.
   its peak torque must be within 5% of 409 N·m and its peak power within 5% of 400 bhp. On its launch,
   launch control holding it on the line first, its torque must stay within 10% of 409 N·m. It must reach
   60 mph in 3.9 to 4.25 s, about the 4.1 s Lotus claims.
-  As drawn, a Roots blower's or a twin-screw's case must be sunk into a lid that reaches down into the
-  plenum and out past its sides. The throttle body must be on the case's inlet housing, not below its
-  rotors, with the pulley below the throttle body and clear of it. The airbox and its tube must stay clear
-  of the whole casting.
+  As drawn, a Roots blower's or a twin-screw's casing must take the plenum's place, with no plenum drawn
+  apart from it. The case must reach over the plenum's top. Its housing must hold the whole of the
+  plenum's section and every runner's start, down to the plenum's underside. The pulley must be on the front end plate, on the axis of the rotor it
+  drives. The throttle body must be beside it on the rotors' axis, over the other rotor or further out,
+  clear of the pulley's rim and inside the case's width. This holds for the LT4 and the Evora 400. The
+  airbox and its tube must stay clear of the whole casting.
 - **Placing turbos.** A turbo put down on an open pipe end must attach it and add nothing at its outlet,
   in a graph the solver accepts, the solver alone given a vent to the air at its outlet flange; the pipe
   must meet its inlet flange and a pipe drawn from its outlet start at its outlet flange, with no junction

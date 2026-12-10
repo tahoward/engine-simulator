@@ -919,25 +919,28 @@ export class InletMesh {
     }));
     const { bore } = l.throttles[0]!;
     const walled = l.balances.length > 0;
-    const plenum = new THREE.Mesh(
-      colourable(
-        plenumGeometry(
-          size,
-          l.plenum.base,
-          bore,
-          // A blower's inlet housing takes the throttle body instead, so the plenum's own face is shut.
-          l.rotors ? [] : l.throttles.map((t) => t.centre.x - centre.x),
-          openings,
-          l.plenum.taper,
-          walled ? l.balances.map((b) => ({ z: b.centre.z - centre.z, y: b.centre.y - centre.y, radius: b.radius })) : null,
-        ),
-      ),
-      this.pipeMetal,
-    );
-    plenum.position.copy(centre);
-    this.group.add(plenum);
-    this.plenum = [plenum];
+    // A Roots blower's or a twin-screw's housing is the plenum, so none is drawn apart from it.
+    this.plenum = [];
     if (l.rotors) this.buildRotorCase(l.rotors, centre, size);
+    else {
+      const plenum = new THREE.Mesh(
+        colourable(
+          plenumGeometry(
+            size,
+            l.plenum.base,
+            bore,
+            l.throttles.map((t) => t.centre.x - centre.x),
+            openings,
+            l.plenum.taper,
+            walled ? l.balances.map((b) => ({ z: b.centre.z - centre.z, y: b.centre.y - centre.y, radius: b.radius })) : null,
+          ),
+        ),
+        this.pipeMetal,
+      );
+      plenum.position.copy(centre);
+      this.group.add(plenum);
+      this.plenum.push(plenum);
+    }
     // The boss on its front face each throttle body bolts to, cast with it, standing a little proud.
     const front = centre.z - size.z / 2;
     // A ring round the bore, its inside the bore's own wall, so the throttle body opens into the plenum.
@@ -976,11 +979,11 @@ export class InletMesh {
   }
 
   /**
-   * A Roots blower's or a twin-screw's casting, cast with the plenum's top, as an LT4's is: a lid over the
-   * plenum, running from its sides to the case's, the rotor case the plenum's length sunk into it with the
-   * two rotors' bores side by side inside, its end plates on, the back one bolted, and the throttle body
-   * on the front one. Below that, out of the plenum's front, the nose the drive shaft runs out of to its
-   * ribbed pulley. A Roots blower's case is cast with ribs round it; a twin-screw's is
+   * A Roots blower's or a twin-screw's casting in the plenum's place, as an LT4's is: the housing the
+   * plenum's length, which the runners leave, its sides running up into the rotor case with the two rotors'
+   * bores side by side inside, its end plates on, the back one bolted. Out of the front one,
+   * on one rotor's axis, the nose the drive shaft runs out of to its ribbed pulley, the other rotor geared
+   * to it, and beside it, over the other rotor, the throttle body. A Roots blower's case is cast with ribs round it; a twin-screw's is
    * smooth and taller. The casting takes the plenum's colour, and its pulley and bolts are bright steel.
    */
   private buildRotorCase(rc: NonNullable<InletLayout['rotors']>, centre: THREE.Vector3, size: THREE.Vector3): void {
@@ -1008,22 +1011,11 @@ export class InletMesh {
       g.translate(centre.x, y, z - depth / 2);
       parts.push(g);
     };
-    // The lid: flush with the plenum's sides at the bottom, down to its top at the back as its taper lowers
-    // it, and running in or out to the case's sides at its own top, the plenum's whole length.
+    // The housing, the plenum's length, the runners leaving its flanks or its underside.
     {
-      const edge = size.x / 2 + 0.002;
-      const lip = halfW;
-      const shoulder = Math.max(rc.lidTop - Math.abs(lip - edge), rc.lidBottom);
-      const section = new THREE.Shape([
-        new THREE.Vector2(-edge, rc.lidBottom),
-        new THREE.Vector2(edge, rc.lidBottom),
-        new THREE.Vector2(edge, shoulder),
-        new THREE.Vector2(lip, rc.lidTop),
-        new THREE.Vector2(-lip, rc.lidTop),
-        new THREE.Vector2(-edge, shoulder),
-      ]);
+      const section = new THREE.Shape(rc.housing.map((p) => new THREE.Vector2(p.x - centre.x, p.y)));
       const depth = back + 0.012 - plenumFront;
-      const g = new THREE.ExtrudeGeometry(section, { depth, bevelEnabled: false });
+      const g = new THREE.ExtrudeGeometry(section, { depth, bevelEnabled: false, curveSegments: 4 });
       g.translate(centre.x, 0, plenumFront);
       parts.push(g);
     }
@@ -1044,11 +1036,11 @@ export class InletMesh {
       }
     }
     // The end plates, standing proud of the case: at the back, and at the front flush with the plenum's
-    // front, the throttle body bolted to it.
+    // front, the throttle body and the pulley's nose on it.
     const plate = 0.012;
     slab(halfW + 0.006, halfH + 0.006, halfH + 0.006, plate, axis, back + plate / 2);
     slab(halfW + 0.006, halfH + 0.006, halfH + 0.006, plate, axis, front + plate / 2);
-    // The nose out of the plenum's front round the drive shaft, tapering to the pulley's bearing.
+    // The nose out of the front end plate round the drive shaft, tapering to the pulley's bearing.
     const nose = 0.02;
     const r0 = rc.pulleyRadius * 0.9;
     const noseGeometry = new THREE.LatheGeometry(

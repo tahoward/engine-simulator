@@ -92,14 +92,16 @@ export interface InletLayout {
    * crank's axis, into its blower's eye where it has one. Then `plenum` is the box round it.
    */
   ring?: { centre: THREE.Vector3; radius: number; tube: number; blower: boolean };
-  /** A Roots blower's or a twin-screw's casing, cast with the plenum's top, where it has one. */
+  /** A Roots blower's or a twin-screw's casing, drawn in the plenum's place, where it has one. */
   rotors?: RotorCase;
 }
 
 /**
- * A Roots blower's or a twin-screw's casing as drawn, m, cast with the top of the plenum it blows into, as
- * an LT4's is: the rotor case the plenum's length, sunk into a lid over the plenum, the throttle body bolted
- * to its front, and below that, on the plenum's front, the nose its drive shaft runs out of to its pulley.
+ * A Roots blower's or a twin-screw's casing as drawn, m, in the plenum's place, as an LT4's is: the rotor
+ * case the plenum's length, low between the runners, and below it the housing it is cast with, which the
+ * plenum's air is in and the runners leave, so that no plenum is drawn apart from it. On its front end
+ * plate is the nose the drive shaft runs out of to its pulley, on one rotor's axis, with the throttle body
+ * bolted beside it, over the other.
  */
 export interface RotorCase {
   kind: 'roots' | 'screw';
@@ -112,14 +114,18 @@ export interface RotorCase {
   front: number;
   back: number;
   /**
-   * The lid: from under the plenum's top at its lowest, tapered back, to its own top, where it is the case's
-   * width.
+   * The housing's section, anticlockwise, in x and y: round the rotor case and down its flanks to the
+   * plenum's underside, holding the whole of the plenum's section within it.
    */
-  lidBottom: number;
-  lidTop: number;
-  /** The pulley's middle on the plenum's front, and its radius. */
+  housing: THREE.Vector2[];
+  /**
+   * The pulley's middle on the front end plate, on the axis of the rotor it drives, the other turned through
+   * the timing gears; and its radius.
+   */
   pulley: THREE.Vector3;
   pulleyRadius: number;
+  /** Where across the throttle body's middle is, beside the pulley, over the other rotor. */
+  throttleX: number;
   /** The highest of it all. */
   top: number;
 }
@@ -472,12 +478,15 @@ export function inletLayout(spec: EngineSpec): InletLayout {
   // has none.
   const throttleLength = spec.fuel === 'diesel' ? 0 : 0.05 + bore * 0.3;
   const plenumFront = centre.z - length / 2;
-  // A Roots blower or a twin-screw cast with the plenum's top takes the throttle body on its case's front,
-  // on its rotors' axis.
-  const rotors = rotorCasing(spec, centre, plenum.size, taper?.drop ?? 0, bore);
-  const throttleY = rotors ? rotors.axisY : centre.y;
+  // A Roots blower or a twin-screw in the plenum's place takes the throttle body on its case's front, on its
+  // rotors' axis, beside the pulley, on the side its tube runs from to the airbox.
+  const rotors = rotorCasing(spec, centre, plenum.size, plenum.base, bore, vee ? -1 : intakeSide);
   const throttles = sides.map((side) => ({
-    centre: new THREE.Vector3(centre.x + (side * width) / 4, throttleY, plenumFront - throttleLength / 2),
+    centre: new THREE.Vector3(
+      rotors ? rotors.throttleX : centre.x + (side * width) / 4,
+      rotors ? rotors.axisY : centre.y,
+      plenumFront - throttleLength / 2,
+    ),
     bore,
     length: throttleLength,
   }));
@@ -577,12 +586,19 @@ const ROTOR_CASE_WALL = 0.008;
 const CRANK_PULLEY_DIA = 0.2;
 
 /**
- * A Roots blower's or a twin-screw's casing on a plenum, centred at `centre`, `size`, its top lowered towards
- * its back by `drop`, its throttle body `bore` across: the rotors sized for the air they sweep a turn, an
- * Eaton TVS's about 2.3 r^2 L, `r` their bores' radius and `L` their length, 1.74 L in 55 mm bores 250 mm
- * long, which makes its case about 220 mm across.
+ * A Roots blower's or a twin-screw's casing in the place of a plenum centred at `centre`, `size`, narrowing
+ * to `base` of its width at its bottom, its throttle body `bore` across on the `throttleSide` of it, -1 or
+ * +1 along x: the rotors sized for the air they sweep a turn, an Eaton TVS's about 2.3 r^2 L, `r` their bores' radius and
+ * `L` their length, 1.74 L in 55 mm bores 250 mm long, which makes its case about 220 mm across.
  */
-function rotorCasing(spec: EngineSpec, centre: THREE.Vector3, size: THREE.Vector3, drop: number, bore: number): RotorCase | undefined {
+function rotorCasing(
+  spec: EngineSpec,
+  centre: THREE.Vector3,
+  size: THREE.Vector3,
+  base: number,
+  bore: number,
+  throttleSide: number,
+): RotorCase | undefined {
   if (!(spec.blowerRatio > 0) || spec.blowerKind === 'centrifugal') return undefined;
   const screw = spec.blowerKind === 'screw';
   const top = centre.y + size.y / 2;
@@ -597,16 +613,41 @@ function rotorCasing(spec: EngineSpec, centre: THREE.Vector3, size: THREE.Vector
   const r = Math.min(Math.max(Math.sqrt(swept / (2.3 * Math.max(rotorLength, 0.05))), 0.03), size.x);
   const halfWidth = 1.85 * r + ROTOR_CASE_WALL;
   const halfHeight = (screw ? 1.12 : 1) * r + ROTOR_CASE_WALL;
-  // Its lower third sunk into the lid, the lid just over the plenum's top.
-  const axisY = top + 0.7 * halfHeight;
-  const lidTop = top + 0.012;
-  // The throttle body on the case's front, on its axis; the pulley below it with a belt's width between,
-  // on the plenum's front. The belt turns the rotors `blowerRatio` times the crank, so the pulley is the
-  // crank's over that, no bigger than fits between the throttle body and the plenum's bottom.
-  const room = (axisY - throttleR - 0.012 - (centre.y - size.y / 2)) / 2;
+  // Low in the plenum's place, its underside on the plenum's shoulders where its flanks start in towards the
+  // runners, and over the plenum's top.
+  const [h, w] = [size.y / 2, size.x / 2];
+  const axisY = Math.max(centre.y - 0.3 * h + halfHeight, top + 0.012 - halfHeight);
+  // The housing: the hull of the case's outline, round each bore, and the plenum's section, so that the
+  // case's sides run straight down to the plenum's underside, the runners leaving through them.
+  const outline: THREE.Vector2[] = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k <= 16; k++) {
+      const a = side > 0 ? -Math.PI / 2 + (k / 16) * Math.PI : Math.PI / 2 + (k / 16) * Math.PI;
+      outline.push(
+        new THREE.Vector2(
+          centre.x + side * (halfWidth - halfHeight) + halfHeight * Math.cos(a),
+          axisY + halfHeight * Math.sin(a),
+        ),
+      );
+    }
+  }
+  const foot = base < 1 ? w * base : w;
+  for (const side of [-1, 1]) {
+    outline.push(new THREE.Vector2(centre.x + side * w, top), new THREE.Vector2(centre.x + side * foot, centre.y - h));
+    if (base < 1) outline.push(new THREE.Vector2(centre.x + side * w, centre.y - 0.3 * h));
+  }
+  const housing = hull(outline);
+  // The pulley on the front end plate, on the axis of the rotor it drives, the other side of the case from
+  // the throttle body. The belt turns the rotors `blowerRatio` times the crank, so the pulley is the
+  // crank's over that, no bigger than reaches the plenum's bottom.
+  const bores = halfWidth - halfHeight;
+  const room = axisY - (centre.y - size.y / 2);
   const pulleyRadius = Math.max(Math.min(CRANK_PULLEY_DIA / spec.blowerRatio / 2, room), 0.015);
-  const lowest = centre.y - size.y / 2 + pulleyRadius;
-  const pulley = new THREE.Vector3(centre.x, Math.max(axisY - throttleR - pulleyRadius - 0.012, lowest), plenumFront);
+  const side = throttleSide < 0 ? -1 : 1;
+  const pulley = new THREE.Vector3(centre.x - side * bores, axisY, plenumFront);
+  // The throttle body over the other rotor, or further out, clear of the pulley's rim, where the pulley is
+  // big.
+  const throttleX = pulley.x + side * Math.max(2 * bores, pulleyRadius + throttleR + 0.01);
   return {
     kind: spec.blowerKind,
     radius: r,
@@ -615,12 +656,29 @@ function rotorCasing(spec: EngineSpec, centre: THREE.Vector3, size: THREE.Vector
     axisY,
     front,
     back,
-    lidBottom: top - drop - 0.004,
-    lidTop,
+    housing,
     pulley,
     pulleyRadius,
-    top: axisY + Math.max(halfHeight + 0.006, throttleR + 0.008),
+    throttleX,
+    top: axisY + Math.max(halfHeight + 0.006, throttleR + 0.008, pulleyRadius),
   };
+}
+
+/** The convex hull of `points`, anticlockwise from the lowest-leftmost. */
+function hull(points: THREE.Vector2[]): THREE.Vector2[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) =>
+    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (list: THREE.Vector2[]) => {
+    const out: THREE.Vector2[] = [];
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2]!, out[out.length - 1]!, p) <= 1e-12) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
 }
 
 /**
