@@ -132,6 +132,55 @@ nothing; `-- idle:: --ignored --nocapture` runs them.
   given 0.1 bar more boost, its wastegate must be at least 20% less open than the first's; with its
   blow-off valve taken off, lifting off on boost must open the first's past 90% and leave it shut. Giving a
   turbo its own settings must leave the gas in the pipes and the turbos' speed as they were.
+- **Spark retard.** On the LT2 at 5150 rpm on a fixed spark, retarding it 10° from its best must cost
+  2.5 to 6% of its torque, and 20° 12 to 22%, its burn more than 5° longer.
+- **The 2GR.** It must make within 5% of the Evora's rated 350 N·m at 4700 rpm and 276 hp at 6400.
+- **Knock.** The end gas's ignition delay must shorten as it is hotter or more compressed, and lengthen
+  as the octane rises. On 98 RON the 2GR at 6400 rpm, the FA20D at 7000 and the LT6 at 8400, wide open,
+  must be retarded less than 1°. The 2GR blown to 9 psi at 6000 rpm must be retarded more than 3° on
+  98 RON, more than 2° further on 91, and less with direct injection; with its knock control off it must
+  knock more than 100 times in half a second.
+- **Positive-displacement blowers.** A Roots blower's work on each pocket must be `V (p_out - p_in)`, and
+  a pocket shrunk to the outlet's pressure must take the isentropic work. A twin-screw must do less work
+  than a Roots blower near its design boost and more far below it. On the same 9 psi a twin-screw's
+  outlet must be more than 6 K cooler than a Roots blower's, taking less than 92% of its power. The Roots
+  blower's outlet must be more than 1.15 times the isentropic temperature rise, and under twice it. Its
+  delivery against 0.6 bar must be 85 to 97% of its sweep at 6000 rpm, and more than 10 points less at
+  1500. The bypass valve must be fully open with the throttle below 20% and shut above 80%, closing
+  smoothly between. On the LT4 the Roots blower's boost at 3200 rpm must be more than 70% of its boost at
+  6400, where a centrifugal blower in its place makes less than half. The LT4 must make within 5% of
+  881 N·m at 3600 rpm and within 8% of 650 hp at 6400, on 7.5 to 11 psi, the blower taking 40 to 120 hp,
+  with no solver recoveries. On a 12% throttle at 2500 rpm the plenum must be more than 0.2 bar below
+  the atmosphere, the blower taking under 3 hp. Run free, it must settle within 120 rpm of its idle. Its
+  whine must be at eight pockets a turn of its rotors, standing out of the spectrum at 3000 and 5000 rpm.
+  Switching blower kinds while it runs must keep the plenum's pressure finite and the output quiet.
+  On the RB26's turbos, a Roots blower behind the throttle must lift the torque at 2000 rpm by more than
+  20% and hold the manifold within 15% of the boost target at 3000 and 6800 rpm, the turbos' shafts
+  under their limit. Ahead of the turbos it must lift their inlets more than 0.15 bar at 2000 rpm, for
+  more than 20% more torque, and by 6800 rpm leave them within 0.05 bar of the atmosphere with the
+  manifold within 15% of the target. With its clutch at 3500 rpm it must turn and take power at 2500
+  rpm, and at 5000 be let go, taking nothing, its bypass more than 95% open. A turbo too small for the
+  engine at 7900 rpm must reach its speed limit with its wastegate more than 20% open, held under the
+  limit's top. Moving the blower ahead of the turbos and back while it runs must keep the plenum's
+  pressure finite and the output quiet, the blower in one place or the other.
+  A 1.74 L Roots blower's leak must be 60 to 70% past its end plates, 20 to 30% between its lobes and 5
+  to 10% past its tips. At 13,045 rpm against a pressure ratio of 1.57 it must deliver within 7% of the
+  0.40 kg/s Eaton's TVS1740 map shows, and at 12,000 to 18,000 rpm against 1.4 to 1.6 slip 2 to 15% of
+  its sweep. The Evora 400 must make within 5% of its rated 400 bhp at 7000 rpm, on within 10% of
+  8.41 psi, its bypass valve open. A Roots blower on the LT2 that makes over 6.5 psi by itself at 6000 rpm
+  must, with boost control, be held within 8% of 5 psi, its valve open; at 1000 rpm, under the target,
+  its valve must stay nearly shut. Drawing 60 °C air, the Evora 400's blower must move 82 to 95% of what it
+  moves at 20 °C. With its torque limit of 409 N·m, the Evora 400 must hold within 3% of it at 3500, 5000
+  and 7000 rpm, and make more than 480 N·m at 3500 without it. On the dyno's pull from 2000 rpm at 500 rpm a second,
+  its peak torque must be within 5% of 409 N·m and its peak power within 5% of 400 bhp. On its launch,
+  launch control holding it on the line first, its torque must stay within 10% of 409 N·m. It must reach
+  60 mph in 3.9 to 4.25 s, about the 4.1 s Lotus claims.
+  As drawn, a Roots blower's or a twin-screw's casing must take the plenum's place, with no plenum drawn
+  apart from it. The case must reach over the plenum's top. Its housing must hold the whole of the
+  plenum's section and every runner's start, down to the plenum's underside. The pulley must be on the front end plate, on the axis of the rotor it
+  drives. The throttle body must be beside it on the rotors' axis, over the other rotor or further out,
+  clear of the pulley's rim and inside the case's width. This holds for the LT4 and the Evora 400. The
+  airbox and its tube must stay clear of the whole casting.
 - **Placing turbos.** A turbo put down on an open pipe end must attach it and add nothing at its outlet,
   in a graph the solver accepts, the solver alone given a vent to the air at its outlet flange; the pipe
   must meet its inlet flange and a pipe drawn from its outlet start at its outlet flange, with no junction

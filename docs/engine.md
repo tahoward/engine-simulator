@@ -286,6 +286,9 @@ part of the gas dynamics; the rest is lumped, one state each, and stepped every 
   boost and torque with it. The actuator follows with a 40 ms lag. Its hose and diaphragm feel the boost
   smoothed over 20 ms: the boost's mean, not the pulses the runners and
   the plenum's waves ride on it, which at 6500 rpm on the RB26 swing it by about 0.15 bar either way.
+  It also guards the shaft's speed, as a speed-sensing controller does. Past 1.3 times its full speed
+  the gate opens, all the way by 1.4 times, so a turbo too small for the engine, or starved by a blower
+  behind it, is held there rather than spinning itself apart.
 - **The compressor** is Moore and Greitzer's model. Its characteristic is a cubic in the flow, scaled
   with the square of the shaft speed, with its peak pressure rise at 44% of the choke flow at full
   speed: its surge line. To the left of that the pressure it makes falls as the flow falls, which is
@@ -388,15 +391,24 @@ for each. The single's set advance is 25°.
 
 ```
                               burn    spark
-full throttle, 1000 rpm        39°    17° BTDC
-full throttle, 3200 rpm        54°    25°
-full throttle, 6000 rpm        66°    30°     six times the speed, not six times the degrees
+full throttle, 1000 rpm        39°     7° BTDC   the map's 17°, retarded 10° for knock
+full throttle, 3200 rpm        55°    25°
+full throttle, 6000 rpm        67°    31°     six times the speed, not six times the degrees
 manifold at 0.4 bar, 3200      69°    32°
 λ 1.3, full throttle, 3200     66°    31°
 V8 idling at 900 rpm           84°    40°     a quarter of the charge is leftover exhaust
 ```
 
 The burn is capped at 150°. A charge that slow is still burning when the exhaust valve opens.
+
+**Burning into the expansion.** That burn is worked out from the charge as the spark finds it. A burn
+retarded past where it is best goes on into the expansion, where the gas it burns in is thinner and
+cooler, so its laminar speed falls, and its turbulence is dying, as the cube root of its density in
+rapid distortion. So once a burn is half done more than 10° after top dead centre, it takes as much
+longer as the flame is slower there than at 10°, both on the charge compressed and expanded from intake
+valve closing. Being slower puts its middle later still, so it is found by iterating. Near the best
+timing, where the advance map keeps a charge, nothing changes. Retarded, the torque falls as a real
+engine's does: on the LT2 at 5150 rpm, about 4% 10° from its best and 15 to 20% at 20°.
 
 ### The advance map
 
@@ -435,6 +447,42 @@ with its idle, to 700 and 400 rpm above it, so the fuel never stops at the idle 
 the runners is drawn in over the next cycle or two.
 Turn **Overrun fuel cut** off for a carburettor's behaviour, which keeps feeding fuel with the air
 that leaks past the throttle, so the engine keeps firing weakly.
+
+### Knock
+
+The end gas, the charge the flame has not yet reached, is compressed and heated as the burn raises
+the cylinder's pressure. Given long enough at that pressure and temperature it autoignites all at once,
+before the flame gets to it: the engine knocks.
+
+**When it knocks.** Each cycle follows its end gas from intake valve closing. Its temperature is the
+charge's there, compressed isentropically with the cylinder's pressure. It integrates the time it
+spends over its ignition delay, Livengood and Wu's integral, with Douaud and Eyzat's delay for a
+gasoline:
+
+```
+tau = A (ON / 100)^3.402 p^-1.7 exp(3800 / T)        p in atmospheres
+```
+
+`ON` is the fuel's anti-knock index, 5 under its research octane, `octane`. If the integral reaches 1
+while more than a tenth of the charge is unburned, the cycle knocks. What is left burns at once, and
+rings the chamber at its acoustic modes, as a diesel's premixed burn does, heard through the block as
+the pinging.
+
+**Calibration.** Douaud and Eyzat's `A` is 17.68 ms, fitted to a two-zone model's end gas. This
+model's end gas is the whole charge's, with nothing lost to the walls, so it runs hotter, and `A` is
+three times theirs. That puts the knock limit where real engines have theirs. On 98 RON, the 2GR at
+10.8:1, the FA20D at 12.5:1 and the LT6 at 12.5:1 are clear of it wide open at their rated speeds. The
+2GR blown to 9 psi needs its spark retarded about 10°, and the EA855 on 1.35 bar about 15°.
+
+**Direct injection.** `directInjection` has the fuel evaporate in the cylinder, cooling the charge by
+20 K: its heat of vaporisation, 350 kJ/kg, over the air's heat capacity at a stoichiometric mixture.
+The end gas then starts cooler and stays further from knocking. The presets whose real engines are
+direct-injected have it: the Dragon, the EA855, the LT2, LT4 and LT6, and the FA20D.
+
+**Knock control.** As an engine's knock sensor and its ignition do, each cycle that knocks retards the
+spark 2° from where the advance map puts it, and each that does not brings it back 0.25°, no more than
+25° from the map. So the engine runs at its knock limit, a knock every several cycles, and loses the
+torque the retard costs. `knockControl` off leaves the spark where the map puts it, and it knocks.
 
 ## Afterfire
 
@@ -1023,9 +1071,12 @@ head, and each row's [cam ring](glossary.md#cam-ring) is its timing drive.
 
 ## The geared blower
 
-A [blower](glossary.md#blower) is a centrifugal compressor turned by the crank through a fixed gear,
-`blowerRatio` turns for each of the crank's. Any engine can have one. It sits behind the throttle,
-as a radial's does in its rear case:
+A [blower](glossary.md#blower) is a supercharger turned by the crank through a fixed gear or a belt's
+pulleys, `blowerRatio` turns for each of the crank's. Any engine can have one. `blowerKind` picks the
+kind: a centrifugal impeller, as here, or a [Roots blower](glossary.md#roots-blower) or a
+[twin-screw](glossary.md#twin-screw), in
+[The positive-displacement blower](#the-positive-displacement-blower). Every kind sits behind the
+throttle, as a radial's does in its rear case:
 
 ```
 air -> throttle -> eye -> impeller (crank x ratio) -> plenum -> runners
@@ -1041,17 +1092,177 @@ Its speed lines are flattened, as a blower with a vaned diffuser's are, so it do
 part throttle. Geared, its pressure rise grows as the square of the engine's speed.
 
 The work it does on the air comes off the crank, along with its windage and its gears' loss, and
-its impeller's inertia, times the gear ratio squared, adds to the crank's. What it radiates
+its impeller's inertia, times the gear ratio squared, adds to the crank's. A charge cooler between
+it and the plenum takes `intercooler`'s share of its heating back out, as a turbo's intercooler does. What it radiates
 through the intake is its whine, at the impeller's blade-pass frequency and its harmonic, and the
 turbulence of a flow that has broken down through it. Left to be sized, the impeller's tip
 diameter is what makes `boostTarget` at the rev limit on a full throttle.
 
-The R-985's impeller turns at ten times the crank. Its diameter and the intake pipes are tuned for
-the real engine's rated 36.5 inHg in the manifold at 2300 rpm.
+The R-985's impeller turns at ten times the crank, with no charge cooler. Its diameter and the intake
+pipes are tuned for the real engine's rated 36.5 inHg in the manifold at 2300 rpm.
 
 - Held at 2300 rpm, it makes 468 hp at 36.9 inHg, of which the blower takes 25 hp to turn it.
 - On the dyno's pull, it makes 455 hp at 2270.
 - The real engine is rated at 450 hp.
+
+## The positive-displacement blower
+
+A Roots blower or a twin-screw sweeps a fixed volume of air each turn of its rotors,
+`blowerDisplacement`, whatever the pressure it blows into:
+
+```
+air -> throttle -> eye -> rotors (crank x ratio) -> charge cooler -> plenum -> runners
+                    ^                                                  |
+                    +------------------- bypass valve -----------------+
+```
+
+**What it passes.** The rotors draw the eye's air at its density, so they pass in proportion to their
+speed, and the boost comes in from low down and holds nearly level. Some leaks back from the outlet to
+the inlet through the clearances round the rotors:
+
+| Path | Clearance | Sealing line | Share of the leak |
+|---|---|---|---|
+| End plates | 0.0085 in at the front, where the gears locate the rotors; 0.016 in at the rear, left for them to grow into as they heat, as on a GMC 6-71 | across each rotor's face, a diameter, at each end | about 70% |
+| Between the lobes | 0.15 mm | along the helix where the rotors mesh | about 22% |
+| Tips | 0.03 mm, coated | along each rotor's helix | about 8% |
+
+The rotors' size comes from what they sweep: 250 mm long for 1.74 L, going as the cube root of it, in
+bores sized so the swept volume is about 2.3 r²L, a Roots blower's twisted 160°. The gaps' flow is a
+compressible orifice's, at the outlet's temperature it leaks back from, discharge coefficient 0.7. It
+goes as the square root of the pressure across them, and it is the same at any speed, so it is a
+smaller share of the sweep the faster the rotors turn. A slow blower against high boost loses nearly
+half its sweep; at speed, at automotive boost, 2 to 15%, as Roots blowers are measured to slip. At the
+Evora 400's 13,045 rpm against a pressure ratio of 1.57, the TVS1740 delivers about 1460 kg/h, as
+Eaton's map shows.
+
+**The work on each pocket.** Each pocket closes on the eye's air at `p_in` and shrinks by its built-in
+volume ratio `Vi`. That compresses the air isentropically to `p_i = p_in Vi^γ`. Then the pocket opens to
+the outlet, the plenum's air and the pocket's even out, and the rotors push it all out against
+`p_out`. The work a turn on volume `V` is
+
+```
+W = p_in V γ/(γ-1) (Vi^(γ-1) - 1) + (V / Vi)(p_out - p_i)
+```
+
+- A Roots blower's pockets do not shrink, `Vi = 1`, so all its work is the backflow, `V (p_out - p_in)`.
+  That makes it run hotter than isentropic compression would.
+- A twin-screw's do, `Vi = 1.45`, to 1.68 of the eye's pressure. Near that boost it does less work and
+  runs cooler. Far below it, it compresses each pocket past the outlet's pressure only for the air to
+  rush back out.
+
+All the work goes into the air delivered, the leaked air recompressed with it, which sets the outlet's
+temperature. The belt's and the timing gears' loss and the bearings' drag come off the crank with it,
+and the rotors' inertia, times the ratio squared, adds to the crank's. It has no surge and no stall.
+
+**The bypass valve.** A butterfly between the plenum and the eye. It is sized to pass the rotors' whole
+sweep at full speed with a 5 kPa drop, and, as a butterfly does, its flow area grows as about the square
+of its opening. It opens as far as the most any of these asks:
+
+- **The manifold's vacuum:** fully open below 30% throttle, shut above 70%. Off boost the rotors only
+  stir the air round through it, so the plenum is in vacuum, as an unblown engine's is, and the blower
+  takes next to nothing to turn.
+- **Boost control:** with `blowerBoostControl`, or always on an engine with turbos too, it holds the
+  boost at `boostTarget`, as an ECU-driven valve does. It feels the boost at the blower's outlet,
+  smoothed over 20 ms so it reads the mean rather than each intake stroke's pulse. It opens in proportion
+  to how far over the target that is, across 0.6 of the target, with a trim over a second that brings
+  the mean onto it. The trim holds while the valve is pinned shut or wide open, so it does not wind up.
+  Below the target the valve is shut and the blower makes all it can; above it, it spills the rest.
+- **The clutch let go:** see [Twincharging](#twincharging).
+
+**The torque limit.** `torqueLimit` above 0 is the most brake torque the ECU lets the engine make, as a
+calibration protecting its gearbox does. On a blown engine the ECU feels the brake torque, smoothed over
+0.1 s, and puts a ceiling on the boost the bypass valve holds.
+
+- A blown engine's torque goes about as its manifold's absolute pressure. So the ECU reckons the torque
+  for each pascal in the manifold, and the ceiling, following over 0.1 s, is the pressure that would make
+  the limit, never above the boost target.
+- It reckons that torque for each pascal from the engine firing cleanly. While the spark is being cut, by
+  launch control, the limiter or traction control, the torque it feels is low for what the boost would
+  make once every cycle fires again. So it keeps what it reckoned last, until the spark has fired for
+  0.3 s, raising it only where the engine already makes more for its pressure, as it climbs into its
+  torque band.
+
+So wherever the engine would make more, the valve opens to keep the boost down, and the torque runs flat
+at the limit: held, on the dyno's sweep, and on a launch, where the boost is already near what the limit
+wants as the clutch comes up. Getting there through the valve takes a few tenths of a second, so a
+launch's torque runs a few percent over the limit as the engine climbs into its torque band.
+
+**Its whine.** Each pocket's backflow pulses as it opens to the outlet. A Roots blower's four-lobed
+rotors open eight pockets a turn, and a twin-screw's three-lobed male rotor three. The tone is at that
+rate and its harmonics, as strong as the pocket's pressure is off the outlet's, plus a little of the
+pressure across the rotors for the leakage between pockets. Its pitch follows the crank with no lag, and
+its strength grows with the boost. It radiates through the intake's mouth with the flow's hiss.
+
+**Sizing.** Left at 0, `blowerDisplacement` is what makes `boostTarget` at the rev limit on a full
+throttle. That assumes the engine's charge, after the charge cooler, filling its cylinders, and the
+rotors delivering 88% of their sweep.
+
+**The intake's air.** `intakeAirTemp` is the temperature of the air the intake draws, 0 for the
+atmosphere's 20 °C. Hotter air is thinner, so a blower or a turbo's compressor moves less of it, and the
+charge starts nearer to knocking. At 60 °C a blower moves about 12% less.
+
+The Chevrolet LT4 preset is the LT2's 6.2 litres at 10.0:1 under an Eaton R1740 TVS: 1.74 L a turn,
+belted at 3.1 to 1 to spin to about 20,150 rpm at the 6500 rpm limit, through charge coolers. Its
+bypass valve holds 9.5 psi, the middle of the 9.2 to 9.7 the real engine makes.
+
+- Held at 3600 rpm it makes about 900 N·m on 8.7 psi, the valve shut. At 6400 it makes about 695 hp on
+  9.5 psi, the valve spilling a little. The blower takes about 61 hp to turn there.
+- The real engine is rated at 881 N·m (650 lb·ft) at 3600 and 650 hp at 6400.
+
+The Lotus Evora 400 preset is the 2GR above under an Edelbrock-installed Eaton TVS1740, belted at 1.86
+to 1, so 13,045 rpm at the 7000 rpm power peak, with a 74 mm throttle ahead of it, estimated. Its bypass
+valve holds the real engine's 8.41 psi.
+
+Its ECU also holds its torque to the rated 409 N·m. The automatic Evora GT is rated at 450 N·m from the
+same engine, which suggests the manual's figure is a limit for its gearbox rather than the engine's.
+
+- From 2500 rpm to 7000 its torque runs flat at about 409 N·m, the valve 17 to 29% open, the boost held
+  down to 3 to 4 psi through the mid-range.
+- At 7000 it makes about 403 hp on about 7.9 psi. The real engine is rated at 400 bhp there.
+- On the dyno's pull, swept at 500 rpm a second, it peaks at about 417 N·m and about 394 hp.
+- On its launch, it peaks at about 437 N·m, as the engine climbs into its torque band in first gear.
+  It reaches 60 mph in about 4.1 s, as Lotus claims, traction-limited in first gear on performance
+  summer tyres, with a quick 0.3 s shift into second.
+- Without the torque limit it makes about 513 N·m at 3500 rpm on 8.1 psi, the valve shut, and about
+  410 hp at 7000 on about 8.7 psi.
+
+Without its boost control, the blower on this gear makes about 12 psi at 7000 rpm and about 460 hp.
+
+## Twincharging
+
+A geared blower and turbos together. `blowerPosition` says where the blower sits:
+
+```
+afterThrottle:  air -> turbos -> intercooler -> throttle -> blower -> plenum
+beforeTurbo:    air -> blower -> turbos -> intercooler -> throttle -> plenum
+                  \-- bypass --/
+```
+
+- **Behind the throttle** the turbos blow into the blower, and the two compound, as a drag car's turbos
+  blowing into its Roots blower. The blower draws the turbos' dense charge air, so it passes more and
+  the boosts multiply.
+- **Ahead of the turbos** the blower draws from the atmosphere into a small volume the compressors draw
+  from, a quarter of the engine's swept volume, with a bypass flap round it, as a twincharged road car's.
+  The compressors then work from that volume's pressure and temperature rather than the atmosphere's.
+
+**Boost control.** Either way, with turbos, the blower's bypass valve holds the boost the engine feels,
+the manifold behind the throttle or the charge air before it, as in
+[The positive-displacement blower](#the-positive-displacement-blower). With turbos it aims 10% below
+`boostTarget`, so it spills the blower's air before the turbos' wastegates open, as a twincharger's
+does. So the blower makes the boost below where the turbos spool, and stands aside once they make it,
+its rotors turning the air round through the open valve.
+
+**The clutch.** `blowerClutchRpm` above 0 gives the blower an electromagnetic clutch in its pulley, as a
+twincharged road car has. Above that speed it lets the blower go: its rotors run down over 0.15 s, its
+bypass opens, it takes nothing from the crank, and its inertia leaves the crank's. 300 rpm below, it
+takes the blower back.
+
+On the RB26, its twin turbos on 0.7 bar, with a Roots blower sweeping 1.2 L a turn geared 2.5 to 1:
+
+- Behind the throttle, it makes about 365 N·m at 2000 rpm against the turbos' own 269, and holds the
+  manifold within 0.05 bar of 0.7 bar from 3000 rpm to 6800.
+- Ahead of the turbos, it lifts their inlets to about 1.24 bar at 2000 rpm, for about 342 N·m. By
+  3000 rpm its flap is mostly open and the turbos make the boost.
 
 ## Sources
 
@@ -1059,10 +1270,14 @@ the real engine's rated 36.5 inHg in the manifold at 2300 rpm.
   [Heywood 2018](references.md#heywood2018).
 - In-cylinder heat loss: [Woschni 1967](references.md#woschni1967).
 - Runner boundary-layer damping: [Pierce 2019](references.md#pierce2019).
+- Knock: [Livengood and Wu 1955](references.md#livengood1955)'s integral, with
+  [Douaud and Eyzat 1978](references.md#douaud1978)'s ignition delay.
 - Laminar burning velocity: [Rhodes and Keck 1985](references.md#rhodes1985), with Heywood's
   gasoline constants; turbulent entrainment and burn-up: [Blizard and Keck 1974](references.md#blizard1974).
 - A diesel's chamber ringing: [Draper 1938](references.md#draper1938).
 - Diesel ignition delay: [Hardenberg and Hase 1979](references.md#hardenberg1979); its premixed and
   diffusion burns: [Watson et al. 1980](references.md#watson1980).
 - Junction solve: [Toro 2009](references.md#toro2009).
+- Positive-displacement blowers' pockets, built-in volume ratio and leakage:
+  [Stosic et al. 2005](references.md#stosic2005).
 - Outdoor listener, ground reflection and air absorption: [Kinsler et al. 2000](references.md#kinsler2000).

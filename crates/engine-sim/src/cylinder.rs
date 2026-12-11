@@ -53,6 +53,23 @@ impl SpecInstance {
     }
 }
 
+/// Running totals of a cylinder's energy flows since it was made, J: what an energy balance over an interval
+/// differences. They only count; nothing reads them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EnergyLog {
+    /// Work done on the piston, `∫ p dV`.
+    pub work: f64,
+    /// Heat the burn released: `COMBUSTION_EFFICIENCY` of the fuel's chemical energy at its lower heating
+    /// value.
+    pub released: f64,
+    /// Heat into the gas from the walls: negative where the gas loses it.
+    pub wall: f64,
+    /// Enthalpy carried out through the exhaust valve, and in through the intake valve, net of what flows
+    /// back each way, on the gas tables' datum.
+    pub exhaust: f64,
+    pub intake: f64,
+}
+
 /// The inputs to one `Cylinder::advance`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AdvanceIo {
@@ -156,6 +173,20 @@ pub struct Cylinder {
     pub inertia_torque: f64,
     /// Times the gas temperature had to be clamped. Should stay zero.
     pub clamp_hits: u64,
+    /// Knock: the end gas's autoignition integral this cycle, from intake valve closing, and the pressure
+    /// and temperature it started from; whether it is still being followed; whether this cycle knocked;
+    /// the heat the end gas released at once as it knocked, J, until the engine takes it to ring the chamber;
+    /// and how many cycles have knocked.
+    knock_integral: f64,
+    knock_from: (f64, f64),
+    knock_watch: bool,
+    knocked: bool,
+    pub knock_pending: f64,
+    pub knocks: u64,
+    /// How far the knock control has the spark retarded from the advance map, deg.
+    pub knock_retard: f64,
+    /// Running totals of where the cylinder's energy has gone, J, for an energy balance.
+    pub energy_log: EnergyLog,
     /// A radial's link-rod cylinder's own crank, in place of the spec's slider crank: see `radial.rs`.
     pub link: Option<LinkGeometry>,
     /// Rate of cylinder pressure rise, Pa/s.
@@ -237,6 +268,47 @@ const COMPRESSION_EXPONENT: f64 = 1.32;
 const WIEBE_HALF: f64 = 0.516;
 const MAX_ADVANCE: f64 = 50.0;
 const MIN_ADVANCE: f64 = 0.0;
+
+/// Where a burn half done begins to be slowed by the expansion, deg after top dead centre, near where the
+/// best timing puts it; the latest it is followed to; and the iterations that find it.
+const EXPANSION_REF: f64 = 10.0;
+const EXPANSION_LATEST: f64 = 90.0;
+const EXPANSION_ITERATIONS: usize = 4;
+
+/// Knock. The end gas, the charge the flame has not yet reached, compressed with the cylinder's pressure
+/// from intake valve closing, isentropically at this exponent; autoigniting once its Livengood-Wu integral
+/// of time over ignition delay reaches 1, Douaud and Eyzat's delay for a gasoline of this octane:
+/// `tau = A (ON / 100)^3.402 p^-1.7 exp(3800 / T)`, `p` in atmospheres. Their `A` is 17.68 ms, fitted to
+/// a two-zone model's end gas; this one's, the whole charge's at intake valve closing with nothing lost to
+/// the walls, runs hotter, and three times it puts the knock limit where real engines have theirs: a
+/// naturally aspirated one on 98 RON at 11 to 12.5:1 clear of it, one blown at 10 to 11:1 needing its
+/// spark retarded. A pump fuel's octane number there is its anti-knock index, about `KNOCK_SENSITIVITY / 2`
+/// under its research octane number.
+const END_GAS_EXPONENT: f64 = 1.32;
+const KNOCK_TAU_MS: f64 = 17.68 * 3.0;
+/// How much cooler a direct-injected engine's charge is as its fuel evaporates in the cylinder, K: the
+/// fuel's heat of vaporisation, 350 kJ/kg, over the air's heat capacity at a stoichiometric mixture, most
+/// of it taken from the trapped air.
+const DIRECT_INJECTION_COOLING: f64 = 20.0;
+const KNOCK_ON_EXPONENT: f64 = 3.402;
+const KNOCK_P_EXPONENT: f64 = 1.7;
+const KNOCK_ACTIVATION_K: f64 = 3800.0;
+const KNOCK_SENSITIVITY: f64 = 10.0;
+/// The burned share past which so little end gas is left that its autoigniting is not knock.
+const KNOCK_END: f64 = 0.9;
+/// The knock control, as an engine's knock sensor and its ignition do: each cycle that knocks retards the
+/// spark by `KNOCK_STEP`, deg, and each that does not brings it back by `KNOCK_RECOVER`, to the map, no
+/// more than `MAX_KNOCK_RETARD` from it.
+const KNOCK_STEP: f64 = 2.0;
+const KNOCK_RECOVER: f64 = 0.25;
+const MAX_KNOCK_RETARD: f64 = 25.0;
+
+/// Douaud and Eyzat's ignition delay for the end gas at `p`, Pa, and `t`, K, of a gasoline of `ron`, s.
+pub fn knock_delay(p: f64, t: f64, ron: f64) -> f64 {
+    let on = math::max(ron - KNOCK_SENSITIVITY / 2.0, 40.0) / 100.0;
+    let atm = math::max(p / gas::P_AMB, 0.05);
+    1e-3 * KNOCK_TAU_MS * math::pow(on, KNOCK_ON_EXPONENT) * math::pow(atm, -KNOCK_P_EXPONENT) * math::exp(KNOCK_ACTIVATION_K / t)
+}
 
 /// Cetane number of the diesel fuel, which sets its autoignition activation energy.
 const CETANE: f64 = 45.0;
@@ -338,6 +410,14 @@ impl Cylinder {
             torque: 0.0,
             inertia_torque: 0.0,
             clamp_hits: 0,
+            knock_integral: 0.0,
+            knock_from: (gas::P_AMB, gas::T_AMB),
+            knock_watch: false,
+            knocked: false,
+            knock_pending: 0.0,
+            knocks: 0,
+            knock_retard: 0.0,
+            energy_log: EnergyLog::default(),
             link: None,
             dpdt: 0.0,
             next_angle: 0.5,
@@ -534,7 +614,7 @@ impl Cylinder {
 
         // --- Combustion ---
         self.update_combustion_latches(si);
-        let dq_comb = self.heat_release();
+        let dq_comb = self.heat_release() + self.end_gas(spec, p, dt);
 
         // --- Wall heat transfer (Woschni) ---
         let dq_wall = self.woschni(si, p, v, omega, t_now) * dt;
@@ -557,6 +637,12 @@ impl Cylinder {
             in_mdot * h_own
         };
         let du = dq + (-p * dv_dt - h_ex + h_in) * dt;
+        let log = &mut self.energy_log;
+        log.work += p * dv_dt * dt;
+        log.released += dq_comb;
+        log.wall += dq_wall;
+        log.exhaust += h_ex * dt;
+        log.intake += h_in * dt;
 
         let dm = (in_mdot - ex_mdot) * dt + self.injected;
         let mass_before = self.mass;
@@ -655,6 +741,22 @@ impl Cylinder {
             let q_scale = clamp(1.0 + shared * scatter * 0.45 + self.noise.gaussian() * scatter * 0.3, 0.3, 1.25);
             self.ignition_offset = clamp(self.noise.gaussian() * scatter * 22.0, -14.0, 14.0);
 
+            // --- Knock: the last cycle's outcome moves the knock control, and this one's end gas is followed ---
+            if spec.knock_control {
+                self.knock_retard = if self.knocked {
+                    math::min(self.knock_retard + KNOCK_STEP, MAX_KNOCK_RETARD)
+                } else {
+                    math::max(self.knock_retard - KNOCK_RECOVER, 0.0)
+                };
+            } else {
+                self.knock_retard = 0.0;
+            }
+            self.knocked = false;
+            self.knock_integral = 0.0;
+            let cooling = if spec.direct_injection { DIRECT_INJECTION_COOLING } else { 0.0 };
+            self.knock_from = (self.step_pressure, math::max(self.step_temp - cooling, 200.0));
+            self.knock_watch = spec.fuel != Fuel::Diesel;
+
             if spec.fuel == Fuel::Diesel {
                 self.commit_injection(spec, air, q_scale);
                 return;
@@ -694,14 +796,15 @@ impl Cylinder {
                 self.charge_phi,
                 self.charge_residual,
             );
-            self.burn_angle = clamp(predicted * self.burn_scale, 4.0, MAX_BURN_ANGLE);
             self.spark = if self.crackle.is_some() {
                 wrap_cycle(nominal)
             } else if spec.advance_curve {
-                advanced_spark(spec, nominal, predicted)
+                wrap_cycle(advanced_spark(spec, nominal, predicted) + self.knock_retard)
             } else {
-                nominal
+                wrap_cycle(nominal + self.knock_retard)
             };
+            let slowed = self.expansion_slowed(spec, predicted);
+            self.burn_angle = clamp(slowed * self.burn_scale, 4.0, MAX_BURN_ANGLE);
 
             self.burned = 0.0;
             self.armed = !self.spark_cut;
@@ -789,6 +892,83 @@ impl Cylinder {
         if to >= 0.999 {
             self.armed = false;
         }
+        q
+    }
+
+    /// The burn `predicted` for the charge the spark finds, slowed as much as it burns on into the
+    /// expansion. Past `EXPANSION_REF` after top dead centre the gas it burns in is expanding: thinner and
+    /// cooler, so its laminar flame is slower, and its turbulence decaying, as the cube root of its density
+    /// in rapid distortion. The burn takes as much longer as the flame is slower where it is half done than
+    /// at `EXPANSION_REF`, both on the charge compressed and expanded from intake valve closing; and its
+    /// being slower puts its middle later still, so it is found by iterating.
+    fn expansion_slowed(&self, spec: &EngineSpec, predicted: f64) -> f64 {
+        let (p0, t0, v0) = (self.step_pressure, self.step_temp, self.step_volume);
+        let v_ref = self.volume_at(spec, 720.0 + EXPANSION_REF);
+        let burn_at = |atdc: f64| {
+            let v = self.volume_at(spec, 720.0 + atdc);
+            let squeeze = v0 / v;
+            burn_angle_in(
+                spec,
+                self.step_omega,
+                p0 * math::pow(squeeze, COMPRESSION_EXPONENT),
+                t0 * math::pow(squeeze, COMPRESSION_EXPONENT - 1.0),
+                self.charge_phi,
+                self.charge_residual,
+                math::pow(v_ref / v, 1.0 / 3.0),
+            )
+        };
+        let start = if self.spark > 360.0 { self.spark - 720.0 } else { self.spark };
+        let reference = burn_at(EXPANSION_REF);
+        let mut d = predicted;
+        for _ in 0..EXPANSION_ITERATIONS {
+            let middle = start + WIEBE_HALF * d;
+            if middle <= EXPANSION_REF {
+                break;
+            }
+            let slower = math::max(burn_at(math::min(middle, EXPANSION_LATEST)) / reference, 1.0);
+            d = predicted * slower;
+        }
+        d
+    }
+
+    /// The end gas this step, at the cylinder's pressure `p`, Pa, over `dt`: its autoignition integral
+    /// followed from intake valve closing; and, once it reaches 1 while the flame has left more than
+    /// `1 - KNOCK_END` of the charge unburned, the knock: what is left burns at once. The heat it releases,
+    /// J.
+    fn end_gas(&mut self, spec: &EngineSpec, p: f64, dt: f64) -> f64 {
+        if !self.knock_watch || self.exchanging {
+            return 0.0;
+        }
+        if !self.armed || self.q_cycle <= 0.0 || self.burned >= KNOCK_END {
+            // Nothing to knock: a cut or a misfire, or the flame has all but finished.
+            if self.burned >= KNOCK_END || (!self.armed && self.burned > 0.0) {
+                self.knock_watch = false;
+            }
+            return 0.0;
+        }
+        let (p0, t0) = self.knock_from;
+        let t_u = t0 * math::pow(math::max(p, 1.0) / math::max(p0, 1.0), (END_GAS_EXPONENT - 1.0) / END_GAS_EXPONENT);
+        self.knock_integral += dt / knock_delay(p, t_u, spec.octane);
+        if self.knock_integral < 1.0 || self.burned <= 0.0 {
+            return 0.0;
+        }
+        // It knocks: the end gas goes off all at once.
+        self.knock_watch = false;
+        self.knocked = true;
+        self.knocks += 1;
+        let rest = 1.0 - self.burned;
+        let mut fuel_burned = rest * self.burn_fuel;
+        let mut q = rest * self.q_cycle;
+        let left = math::max(math::min(self.fuel_mass, (self.fresh_mass - self.fuel_mass) / gas::AFR_STOICH), 0.0);
+        if fuel_burned > left {
+            q *= left / math::max(fuel_burned, 1e-12);
+            fuel_burned = left;
+        }
+        self.fresh_mass = math::max(self.fresh_mass - fuel_burned * (1.0 + gas::AFR_STOICH), 0.0);
+        self.fuel_mass = clamp(self.fuel_mass - fuel_burned, 0.0, self.fresh_mass);
+        self.burned = 1.0;
+        self.armed = false;
+        self.knock_pending += q;
         q
     }
 
@@ -905,9 +1085,14 @@ fn advanced_spark(spec: &EngineSpec, nominal: f64, predicted: f64) -> f64 {
 /// Wiebe burn duration, deg, for the charge the spark finds: the entrainment picture of Blizard and
 /// Keck, rescaled from the reference flame state `spec.burn_duration` is stated at.
 pub fn burn_angle(spec: &EngineSpec, omega: f64, p: f64, t: f64, phi: f64, residual: f64) -> f64 {
+    burn_angle_in(spec, omega, p, t, phi, residual, 1.0)
+}
+
+/// `burn_angle`, its turbulence `turbulence_scale` times what the piston speed makes near top dead centre.
+pub fn burn_angle_in(spec: &EngineSpec, omega: f64, p: f64, t: f64, phi: f64, residual: f64, turbulence_scale: f64) -> f64 {
     let d = derived();
     let piston_speed = (spec.stroke * omega.abs()) / PI;
-    let turbulence = math::max(TURBULENCE_PER_PISTON_SPEED * piston_speed, 1e-3);
+    let turbulence = math::max(TURBULENCE_PER_PISTON_SPEED * piston_speed * turbulence_scale, 1e-3);
     let laminar = math::max(laminar_flame_speed(phi, t, p, residual), 1e-3);
     let front = (REF_TURBULENCE + d.ref_laminar) / (turbulence + laminar);
     let burnup = (d.ref_laminar / laminar)

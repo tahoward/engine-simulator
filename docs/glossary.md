@@ -500,11 +500,47 @@ leaving by one or two outlets.
 
 ### Blower
 
-A supercharger. Here, a centrifugal one geared to the crank, so it turns at a fixed multiple of the
-engine's speed, behind the throttle, as most aircraft engines' are. It is driven by the crank rather than
-by the exhaust, as a turbocharger is, so its boost rises with the engine's speed rather than with its
-exhaust flow.
+A supercharger: a compressor driven by the crank, through gears or a belt, so it turns at a fixed
+multiple of the engine's speed, rather than by the exhaust, as a turbocharger is. Here, behind the
+throttle. A centrifugal one, as most aircraft engines' are, makes boost that rises with the engine's
+speed. A positive-displacement one, a [Roots blower](#roots-blower) or a [twin-screw](#twin-screw), makes
+nearly level boost from low down.
 [Wikipedia](https://en.wikipedia.org/wiki/Supercharger)
+
+### Roots blower
+
+A positive-displacement blower: two meshing lobed rotors carry pockets of air round their casing from
+the inlet to the outlet without compressing them. The air is compressed by the outlet's air rushing back
+into each pocket as it opens, which makes it run hot and gives it its whine, at the rate the pockets
+open. Eaton's TVS is one, with four twisted lobes on each rotor.
+[Wikipedia](https://en.wikipedia.org/wiki/Roots-type_supercharger)
+
+### Twin-screw
+
+A positive-displacement blower whose two meshing helical rotors close each pocket of air and shrink it
+before it opens to the outlet, by its [built-in volume ratio](#built-in-volume-ratio). It runs cooler than
+a [Roots blower](#roots-blower) near the boost it is built for. Also called a Lysholm compressor.
+[Wikipedia](https://en.wikipedia.org/wiki/Twin-screw_supercharger)
+
+### Built-in volume ratio
+
+How much a positive-displacement compressor's pockets shrink between closing on the inlet's air and
+opening to the outlet, `Vi`. Shrinking the air by it compresses it to `Vi^γ` of the inlet's pressure.
+Below that outlet pressure the pocket's air rushes back out when it opens, and above it the outlet's
+rushes in. A Roots blower's is 1.
+
+### Bypass valve
+
+On a positive-displacement blower, a butterfly valve between the plenum and the blower's inlet. It opens
+as the throttle closes, so off boost the rotors only stir the air round and take little power. Driven by
+an ECU, it can also hold a boost target at full throttle, spilling what the blower makes beyond it.
+
+### Twincharging
+
+A geared blower and turbos on one engine. Ahead of the turbos, as on VW's 1.4 TSI, the blower makes the
+boost before the turbos spool, and a clutch and a bypass flap take it out of the way after. Behind the
+throttle, fed the turbos' charge air, the two compound, as on a drag car.
+[Wikipedia](https://en.wikipedia.org/wiki/Twincharger)
 
 ### Impeller
 
@@ -553,6 +589,19 @@ the air can burn), above 1 is lean. The *equivalence ratio* φ is its inverse.
 Fuel that leaves the cylinder unburned and burns in the exhaust, where the pressure it raises is
 heard as a pop or a bang. It follows a spark cut, a misfire or a very late burn.
 [Heywood 2018](references.md#heywood2018)
+
+### Knock
+
+The end gas, the charge a spark engine's flame has not yet reached, autoigniting all at once before the
+flame gets to it. It rings the chamber with a sharp pressure wave, heard as pinging, and in time breaks
+pistons. An engine's knock sensor hears it and its ignition retards the spark until it stops.
+[Wikipedia](https://en.wikipedia.org/wiki/Engine_knocking)
+
+### Octane number
+
+How well a gasoline resists knocking: the research octane number (RON), measured gently, or the anti-knock
+index, the mean of it and the harsher motor octane number. Europe's pumps sell 95 and 98 RON.
+[Wikipedia](https://en.wikipedia.org/wiki/Octane_rating)
 
 ### Ignition delay
 

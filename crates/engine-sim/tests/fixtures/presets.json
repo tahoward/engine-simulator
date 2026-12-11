@@ -48,6 +48,10 @@
   "burnDuration": 55,
   "advanceCurve": true,
   "lambda": 1,
+  "octane": 98,
+  "knockControl": true,
+  "directInjection": false,
+  "intakeAirTemp": 0,
   "fuelCut": true,
   "overrunCrackle": false,
   "crackleIntensity": 0.6,
@@ -82,7 +86,13 @@
   "blowOff": "atmospheric",
   "turboNoise": 1,
   "blowerRatio": 0,
+  "blowerKind": "centrifugal",
   "blowerDia": 0,
+  "blowerDisplacement": 0,
+  "blowerPosition": "afterThrottle",
+  "blowerClutchRpm": 0,
+  "blowerBoostControl": false,
+  "torqueLimit": 0,
   "rpm": 3200,
   "revLimit": 7000,
   "idleRpm": 800,
@@ -153,6 +163,10 @@
    "burnDuration": 55,
    "advanceCurve": true,
    "lambda": 1,
+   "octane": 98,
+   "knockControl": true,
+   "directInjection": false,
+   "intakeAirTemp": 0,
    "fuelCut": true,
    "overrunCrackle": false,
    "crackleIntensity": 0.6,
@@ -187,7 +201,13 @@
    "blowOff": "atmospheric",
    "turboNoise": 1,
    "blowerRatio": 0,
+   "blowerKind": "centrifugal",
    "blowerDia": 0,
+   "blowerDisplacement": 0,
+   "blowerPosition": "afterThrottle",
+   "blowerClutchRpm": 0,
+   "blowerBoostControl": false,
+   "torqueLimit": 0,
    "rpm": 3200,
    "revLimit": 7000,
    "idleRpm": 800,
@@ -210,7 +230,7 @@
   },
   "pipe": [
    {
-    "id": "seg1976",
+    "id": "seg2783",
     "kind": "pipe",
     "length": 0.3,
     "dIn": 0.04,
@@ -219,7 +239,7 @@
     "pitch": 0
    },
    {
-    "id": "seg1977",
+    "id": "seg2784",
     "kind": "cone",
     "length": 0.55,
     "dIn": 0.04,
@@ -230,7 +250,7 @@
   ],
   "collector": [
    {
-    "id": "seg1978",
+    "id": "seg2785",
     "kind": "cone",
     "length": 0.12,
     "dIn": 0.05,
@@ -239,7 +259,7 @@
     "pitch": 0
    },
    {
-    "id": "seg1979",
+    "id": "seg2786",
     "kind": "pipe",
     "length": 0.55,
     "dIn": 0.058,
@@ -345,7 +365,7 @@
  },
  "defaultCollector": [
   {
-   "id": "seg1983",
+   "id": "seg2790",
    "kind": "cone",
    "length": 0.12,
    "dIn": 0.05,
@@ -354,7 +374,7 @@
    "pitch": 0
   },
   {
-   "id": "seg1984",
+   "id": "seg2791",
    "kind": "pipe",
    "length": 0.55,
    "dIn": 0.058,
@@ -446,6 +466,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -480,7 +504,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 1700,
      "revLimit": 10250,
      "idleRpm": 1700,
@@ -962,6 +992,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -996,7 +1030,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 5600,
      "idleRpm": 800,
@@ -1496,6 +1536,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -1530,7 +1574,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 10000,
      "idleRpm": 800,
@@ -2020,6 +2070,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -2054,7 +2108,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 8000,
      "idleRpm": 800,
@@ -2286,6 +2346,7 @@
   {
    "name": "Inline three, Ford 1.5 EcoBoost Dragon",
    "engine": {
+    "directInjection": true,
     "cylinders": 3,
     "vAngle": 0,
     "exhaustLayout": "merged",
@@ -2369,6 +2430,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": true,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -2403,7 +2468,13 @@
      "blowOff": "recirculating",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 6700,
      "idleRpm": 800,
@@ -2866,6 +2937,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -2900,7 +2975,13 @@
      "blowOff": "recirculating",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 6700,
      "idleRpm": 800,
@@ -3391,6 +3472,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -3425,7 +3510,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 9150,
      "idleRpm": 800,
@@ -3747,6 +3838,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -3781,7 +3876,13 @@
      "blowOff": "recirculating",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 7200,
      "idleRpm": 800,
@@ -4186,6 +4287,7 @@
   {
    "name": "Inline five, Audi EA855 EVO",
    "engine": {
+    "directInjection": true,
     "cylinders": 5,
     "vAngle": 0,
     "exhaustLayout": "merged",
@@ -4211,7 +4313,7 @@
     "ivc": 600,
     "boostTarget": 135000,
     "turboSize": 0.32,
-    "intercooler": 0.7,
+    "intercooler": 0.85,
     "blowOff": "recirculating",
     "outputGain": 1.24
    },
@@ -4265,6 +4367,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": true,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -4295,11 +4401,17 @@
      "intakeVariableHighRpm": 8000,
      "boostTarget": 135000,
      "turboSize": 0.32,
-     "intercooler": 0.7,
+     "intercooler": 0.85,
      "blowOff": "recirculating",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 7200,
      "idleRpm": 800,
@@ -4808,6 +4920,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -4842,7 +4958,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 8200,
      "idleRpm": 800,
@@ -5611,6 +5733,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -5645,7 +5771,13 @@
      "blowOff": "none",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 650,
      "revLimit": 2500,
      "idleRpm": 650,
@@ -6114,9 +6246,10 @@
     "exValveCount": 2,
     "inValveDia": 0.0376,
     "inValveCount": 2,
-    "maxLift": 0.01,
+    "maxLift": 0.008,
     "ivo": 357,
-    "ivc": 605,
+    "ivc": 595,
+    "intakeRunnerLength": 0.35,
     "vvtIntakeLow": 40,
     "vvtLowRpm": 2000,
     "vvtHighRpm": 5600,
@@ -6148,11 +6281,11 @@
      "portLength": 0.055,
      "inValveDia": 0.0376,
      "inValveCount": 2,
-     "maxLift": 0.01,
+     "maxLift": 0.008,
      "evo": 128,
      "evc": 378,
      "ivo": 357,
-     "ivc": 605,
+     "ivc": 595,
      "camSwitchRpm": 0,
      "highEvo": 128,
      "highEvc": 378,
@@ -6172,6 +6305,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -6193,7 +6330,7 @@
      "airboxVolume": 0,
      "snorkelLength": 0.3,
      "snorkelDia": 0,
-     "intakeRunnerLength": 0,
+     "intakeRunnerLength": 0.35,
      "intakeRunnerDia": 0,
      "intakeRunnerShortLength": 0,
      "intakeSwitchRpm": 5000,
@@ -6206,7 +6343,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 6600,
      "idleRpm": 800,
@@ -6870,8 +7013,8 @@
        "kind": "head",
        "bank": 0,
        "position": [
-        -0.17969702892078074,
-        0.31124438405996624,
+        -0.17869702892078074,
+        0.30951233325239735,
         0
        ],
        "facing": [
@@ -6898,8 +7041,8 @@
        "kind": "head",
        "bank": 1,
        "position": [
-        0.17969702892078074,
-        0.31124438405996624,
+        0.17869702892078074,
+        0.30951233325239735,
         0
        ],
        "facing": [
@@ -7015,8 +7158,954 @@
    }
   },
   {
+   "name": "Supercharged V6, Lotus Evora 400",
+   "engine": {
+    "cylinders": 6,
+    "vAngle": 60,
+    "exhaustLayout": "perBank",
+    "rpm": 800,
+    "idleRpm": 800,
+    "load": 0,
+    "throttle": 0,
+    "revLimit": 7100,
+    "flywheelInertia": 0.5,
+    "pipeCellSize": 0.035,
+    "bore": 0.094,
+    "stroke": 0.083,
+    "rodLength": 0.155,
+    "compressionRatio": 10.8,
+    "exValveDia": 0.03196,
+    "exValveCount": 2,
+    "inValveDia": 0.0376,
+    "inValveCount": 2,
+    "maxLift": 0.008,
+    "ivo": 357,
+    "ivc": 595,
+    "intakeRunnerLength": 0.35,
+    "vvtIntakeLow": 40,
+    "vvtLowRpm": 2000,
+    "vvtHighRpm": 5600,
+    "outputGain": 0.96,
+    "blowerKind": "roots",
+    "blowerRatio": 1.86,
+    "blowerDisplacement": 0.00174,
+    "boostTarget": 57984.9316,
+    "blowerBoostControl": true,
+    "torqueLimit": 409,
+    "throttleDia": 0.074,
+    "intercooler": 0.7
+   },
+   "config": {
+    "engine": {
+     "engineType": "piston",
+     "cylinders": 6,
+     "vAngle": 60,
+     "firingOffset": null,
+     "firingOrder": null,
+     "firingIntervals": null,
+     "crankType": "shared",
+     "exhaustLayout": "perBank",
+     "exhaustHeaders": false,
+     "headerRun": "outward",
+     "bore": 0.094,
+     "stroke": 0.083,
+     "rodLength": 0.155,
+     "compressionRatio": 10.8,
+     "rotorRadius": 0.105,
+     "eccentricity": 0.015,
+     "rotorWidth": 0.08,
+     "linkPinRadius": 0,
+     "linkRodLength": 0,
+     "exValveDia": 0.03196,
+     "exValveCount": 2,
+     "portLength": 0.055,
+     "inValveDia": 0.0376,
+     "inValveCount": 2,
+     "maxLift": 0.008,
+     "evo": 128,
+     "evc": 378,
+     "ivo": 357,
+     "ivc": 595,
+     "camSwitchRpm": 0,
+     "highEvo": 128,
+     "highEvc": 378,
+     "highIvo": 342,
+     "highIvc": 576,
+     "highMaxLift": 0.0095,
+     "vvtIntakeLow": 40,
+     "vvtIntakeHigh": 0,
+     "vvtExhaustLow": 0,
+     "vvtExhaustHigh": 0,
+     "vvtLowRpm": 2000,
+     "vvtHighRpm": 5600,
+     "vvtLinked": false,
+     "pushrods": false,
+     "fuel": "gasoline",
+     "ignition": 695,
+     "burnDuration": 55,
+     "advanceCurve": true,
+     "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
+     "fuelCut": true,
+     "overrunCrackle": false,
+     "crackleIntensity": 0.6,
+     "combustionVariability": 1,
+     "smokeLambda": 1.45,
+     "maxFuel": 0,
+     "recipMass": 0.55,
+     "throttle": 0,
+     "throttleDia": 0.074,
+     "plenumVolume": 0,
+     "plenumLength": 0,
+     "plenumWidth": 0,
+     "plenumHeight": 0,
+     "plenumTaper": 0.4,
+     "dualPlenum": false,
+     "plenumBalanceRpm": 0,
+     "plenumBalanceShutRpm": 0,
+     "plenumBalanceReopenRpm": 0,
+     "airboxVolume": 0,
+     "snorkelLength": 0.3,
+     "snorkelDia": 0,
+     "intakeRunnerLength": 0.35,
+     "intakeRunnerDia": 0,
+     "intakeRunnerShortLength": 0,
+     "intakeSwitchRpm": 5000,
+     "intakeVariable": false,
+     "intakeVariableLowRpm": 5000,
+     "intakeVariableHighRpm": 8000,
+     "boostTarget": 57984.9316,
+     "turboSize": 0,
+     "intercooler": 0.7,
+     "blowOff": "atmospheric",
+     "turboNoise": 1,
+     "blowerRatio": 1.86,
+     "blowerKind": "roots",
+     "blowerDia": 0,
+     "blowerDisplacement": 0.00174,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": true,
+     "torqueLimit": 409,
+     "rpm": 800,
+     "revLimit": 7100,
+     "idleRpm": 800,
+     "freeRunning": false,
+     "flywheelInertia": 0.5,
+     "load": 0,
+     "portGasTemp": 950,
+     "pipeCellSize": 0.035,
+     "pipeWallThickness": 0.0012,
+     "pipeMaterial": "mildSteel",
+     "airSpeed": 0,
+     "exhaustHeight": 0.35,
+     "cylinderSpread": 0.3,
+     "groundReflection": 0.7,
+     "room": "outdoors",
+     "outputGain": 0.96,
+     "mechNoise": 0.45,
+     "throatNoise": 0.5,
+     "jetNoise": 0.5
+    },
+    "pipe": [
+     {
+      "id": "seg679",
+      "kind": "pipe",
+      "length": 0.45,
+      "dIn": 0.038418525635427504,
+      "dOut": 0.038418525635427504,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ],
+    "collector": [
+     {
+      "id": "seg685",
+      "kind": "cone",
+      "length": 0.16,
+      "dIn": 0.04802315704428438,
+      "dOut": 0.06121941128425199,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg686",
+      "kind": "pipe",
+      "length": 0.6500000000000004,
+      "dIn": 0.06121941128425199,
+      "dOut": 0.06121941128425199,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg687",
+      "kind": "chamber",
+      "length": 0.6,
+      "dIn": 0.06121941128425199,
+      "dOut": 0.15304852821062997,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg688",
+      "kind": "pipe",
+      "length": 0.5,
+      "dIn": 0.06121941128425199,
+      "dOut": 0.06121941128425199,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ],
+    "graph": {
+     "junctions": [
+      {
+       "node": "join1",
+       "position": [
+        -0.2780006091638911,
+        0.13847755810522036,
+        -0.08088318924913147
+       ],
+       "axis": [
+        0,
+        0,
+        1
+       ]
+      },
+      {
+       "node": "join2",
+       "position": [
+        0.2780006091638911,
+        0.13847755810522036,
+        -0.06488318924913146
+       ],
+       "axis": [
+        0,
+        0,
+        1
+       ]
+      },
+      {
+       "node": "join3",
+       "position": [
+        0.2780006091638911,
+        0.13847755810522036,
+        0.2077168107508685
+       ],
+       "axis": [
+        6.123233995736766e-17,
+        0,
+        1
+       ]
+      },
+      {
+       "node": "join4",
+       "position": [
+        0.2780006091638911,
+        0.13847755810522036,
+        0.367716810750869
+       ],
+       "axis": [
+        6.123233995736766e-17,
+        0,
+        1
+       ]
+      },
+      {
+       "node": "join5",
+       "position": [
+        -0.2780006091638911,
+        0.13847755810522036,
+        0.19171681075086852
+       ],
+       "axis": [
+        6.123233995736766e-17,
+        0,
+        1
+       ]
+      },
+      {
+       "node": "join6",
+       "position": [
+        -0.2780006091638911,
+        0.13847755810522036,
+        0.3517168107508689
+       ],
+       "axis": [
+        6.123233995736766e-17,
+        0,
+        1
+       ]
+      }
+     ],
+     "ducts": [
+      {
+       "id": "runner0",
+       "segments": [
+        {
+         "id": "seg645",
+         "kind": "pipe",
+         "length": 0.10000000000004018,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.038418525635427504,
+         "yaw": 0,
+         "pitch": 0,
+         "curve": {
+          "end": [
+           0.06341681075086855,
+           1.0408340855860843e-17,
+           -0.06341681075086854
+          ],
+          "dir": [
+           -5.3028761936245346e-17,
+           -3.0616169978683824e-17,
+           -1
+          ]
+         }
+        }
+       ],
+       "from": {
+        "kind": "valve",
+        "cylinder": 0
+       },
+       "to": {
+        "kind": "node",
+        "node": "join1"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "role": "stub",
+       "fitted": true
+      },
+      {
+       "id": "runner0-log1",
+       "segments": [
+        {
+         "id": "seg596",
+         "kind": "pipe",
+         "length": 0.1363,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.038418525635427504,
+         "yaw": 0,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "join1"
+       },
+       "to": {
+        "kind": "node",
+        "node": "merge0-1"
+       },
+       "headingYaw": -1.5707963267948966,
+       "headingPitch": 0,
+       "headingFrame": "world",
+       "role": "manifold"
+      },
+      {
+       "id": "runner1",
+       "segments": [
+        {
+         "id": "seg688",
+         "kind": "pipe",
+         "length": 0.1000000000000402,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.038418525635427504,
+         "yaw": 0,
+         "pitch": 0,
+         "curve": {
+          "end": [
+           0.06341681075086855,
+           1.0408340855860843e-17,
+           0.06341681075086854
+          ],
+          "dir": [
+           5.3028761936245346e-17,
+           3.0616169978683824e-17,
+           1
+          ]
+         }
+        }
+       ],
+       "from": {
+        "kind": "valve",
+        "cylinder": 1
+       },
+       "to": {
+        "kind": "node",
+        "node": "join2"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "role": "stub",
+       "fitted": true
+      },
+      {
+       "id": "runner1-log1",
+       "segments": [
+        {
+         "id": "seg601",
+         "kind": "pipe",
+         "length": 0.1363,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.038418525635427504,
+         "yaw": 0,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "join2"
+       },
+       "to": {
+        "kind": "node",
+        "node": "merge1-1"
+       },
+       "headingYaw": -1.5707963267948966,
+       "headingPitch": 0,
+       "headingFrame": "world",
+       "role": "manifold"
+      },
+      {
+       "id": "runner2",
+       "segments": [
+        {
+         "id": "seg646",
+         "kind": "pipe",
+         "length": 0.10000000000004011,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.038418525635427504,
+         "yaw": 0,
+         "pitch": 0,
+         "curve": {
+          "end": [
+           0.06341681075086855,
+           1.0408340855860843e-17,
+           -0.06341681075086855
+          ],
+          "dir": [
+           -5.3028761936245346e-17,
+           -3.0616169978683824e-17,
+           -1
+          ]
+         }
+        }
+       ],
+       "from": {
+        "kind": "valve",
+        "cylinder": 2
+       },
+       "to": {
+        "kind": "node",
+        "node": "merge0-1"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "role": "stub",
+       "fitted": true
+      },
+      {
+       "id": "runner3",
+       "segments": [
+        {
+         "id": "seg689",
+         "kind": "pipe",
+         "length": 0.10000000000004018,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.038418525635427504,
+         "yaw": 0,
+         "pitch": 0,
+         "curve": {
+          "end": [
+           0.06341681075086855,
+           1.0408340855860843e-17,
+           0.06341681075086855
+          ],
+          "dir": [
+           5.3028761936245346e-17,
+           3.0616169978683824e-17,
+           1
+          ]
+         }
+        }
+       ],
+       "from": {
+        "kind": "valve",
+        "cylinder": 3
+       },
+       "to": {
+        "kind": "node",
+        "node": "merge1-1"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "role": "stub",
+       "fitted": true
+      },
+      {
+       "id": "runner4",
+       "segments": [
+        {
+         "id": "seg647",
+         "kind": "pipe",
+         "length": 0.10000000000004015,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.04998544000000001,
+         "yaw": 0,
+         "pitch": 0,
+         "curve": {
+          "end": [
+           0.06341681075086855,
+           1.0408340855860843e-17,
+           -0.06341681075086852
+          ],
+          "dir": [
+           -5.3028761936245346e-17,
+           -3.0616169978683824e-17,
+           -1
+          ]
+         }
+        }
+       ],
+       "from": {
+        "kind": "valve",
+        "cylinder": 4
+       },
+       "to": {
+        "kind": "node",
+        "node": "join5"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "role": "stub"
+      },
+      {
+       "id": "runner5",
+       "segments": [
+        {
+         "id": "seg690",
+         "kind": "pipe",
+         "length": 0.10000000000004015,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.04998544000000001,
+         "yaw": 0,
+         "pitch": 0,
+         "curve": {
+          "end": [
+           0.06341681075086855,
+           1.0408340855860843e-17,
+           0.0634168107508685
+          ],
+          "dir": [
+           5.3028761936245346e-17,
+           3.0616169978683824e-17,
+           1
+          ]
+         }
+        }
+       ],
+       "from": {
+        "kind": "valve",
+        "cylinder": 5
+       },
+       "to": {
+        "kind": "node",
+        "node": "join3"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "role": "stub"
+      },
+      {
+       "id": "pipe1",
+       "segments": [
+        {
+         "id": "seg592",
+         "kind": "pipe",
+         "length": 0.6500000000000004,
+         "dIn": 0.06121941128425199,
+         "dOut": 0.06121941128425199,
+         "yaw": 0,
+         "pitch": 0
+        },
+        {
+         "id": "seg593",
+         "kind": "chamber",
+         "length": 0.6,
+         "dIn": 0.06121941128425199,
+         "dOut": 0.15304852821062997,
+         "yaw": 0,
+         "pitch": 0
+        },
+        {
+         "id": "seg594",
+         "kind": "pipe",
+         "length": 0.5,
+         "dIn": 0.06121941128425199,
+         "dOut": 0.06121941128425199,
+         "yaw": 0,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "join4"
+       },
+       "to": {
+        "kind": "mouth"
+       },
+       "headingYaw": -1.5707963267948966,
+       "headingPitch": 0,
+       "headingFrame": "world"
+      },
+      {
+       "id": "drawn1",
+       "segments": [
+        {
+         "id": "seg899",
+         "kind": "pipe",
+         "length": 0.13629999999999998,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.04998544000000001,
+         "yaw": -6.123233995736766e-17,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "merge1-1"
+       },
+       "to": {
+        "kind": "node",
+        "node": "join3"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "fitted": true
+      },
+      {
+       "id": "drawn2",
+       "segments": [
+        {
+         "id": "seg965",
+         "kind": "pipe",
+         "length": 0.16000000000000048,
+         "dIn": 0.04998544000000001,
+         "dOut": 0.06121941128425199,
+         "yaw": -6.123233995736766e-17,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "join3"
+       },
+       "to": {
+        "kind": "node",
+        "node": "join4"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "fitted": true
+      },
+      {
+       "id": "pipe2",
+       "segments": [
+        {
+         "id": "seg592",
+         "kind": "pipe",
+         "length": 0.6500000000000004,
+         "dIn": 0.06121941128425199,
+         "dOut": 0.06121941128425199,
+         "yaw": 0,
+         "pitch": 0
+        },
+        {
+         "id": "seg593",
+         "kind": "chamber",
+         "length": 0.6,
+         "dIn": 0.06121941128425199,
+         "dOut": 0.15304852821062997,
+         "yaw": 0,
+         "pitch": 0
+        },
+        {
+         "id": "seg594",
+         "kind": "pipe",
+         "length": 0.5,
+         "dIn": 0.06121941128425199,
+         "dOut": 0.06121941128425199,
+         "yaw": 0,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "join6"
+       },
+       "to": {
+        "kind": "mouth"
+       },
+       "headingYaw": -1.5707963267948966,
+       "headingPitch": 0,
+       "headingFrame": "world"
+      },
+      {
+       "id": "drawn3",
+       "segments": [
+        {
+         "id": "seg1067",
+         "kind": "pipe",
+         "length": 0.13629999999999998,
+         "dIn": 0.038418525635427504,
+         "dOut": 0.04998544000000001,
+         "yaw": -6.123233995736766e-17,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "merge0-1"
+       },
+       "to": {
+        "kind": "node",
+        "node": "join5"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "fitted": true
+      },
+      {
+       "id": "drawn4",
+       "segments": [
+        {
+         "id": "seg1141",
+         "kind": "pipe",
+         "length": 0.1600000000000004,
+         "dIn": 0.04998544000000001,
+         "dOut": 0.06121941128425199,
+         "yaw": -6.123233995736766e-17,
+         "pitch": 0
+        }
+       ],
+       "from": {
+        "kind": "node",
+        "node": "join5"
+       },
+       "to": {
+        "kind": "node",
+        "node": "join6"
+       },
+       "headingYaw": 0,
+       "headingPitch": 0,
+       "fitted": true
+      }
+     ]
+    },
+    "sources": {
+     "mouths": [
+      {
+       "duct": "pipe1",
+       "position": [
+        0.2780006091638911,
+        0.13847755810522036,
+        2.117716810750868
+       ]
+      },
+      {
+       "duct": "pipe2",
+       "position": [
+        -0.2780006091638911,
+        0.13847755810522036,
+        2.101716810750869
+       ]
+      }
+     ],
+     "intake": [
+      0.3706051108972674,
+      0.6688312182621067,
+      -0.3500091611897944
+     ],
+     "engine": [
+      0,
+      0.167804693877551,
+      0
+     ],
+     "turbo": [
+      0,
+      0.3957143478215012,
+      0
+     ],
+     "surfaces": [
+      {
+       "kind": "blockSide",
+       "bank": 0,
+       "position": [
+        -0.1652996930878733,
+        0.07010746690373858,
+        0
+       ],
+       "facing": [
+        -0.8660254037844387,
+        -0.49999999999999994,
+        0
+       ]
+      },
+      {
+       "kind": "head",
+       "bank": 0,
+       "position": [
+        -0.17869702892078074,
+        0.30951233325239735,
+        0
+       ],
+       "facing": [
+        -0.49999999999999994,
+        0.8660254037844387,
+        0
+       ]
+      },
+      {
+       "kind": "blockSide",
+       "bank": 1,
+       "position": [
+        0.1652996930878733,
+        0.07010746690373858,
+        0
+       ],
+       "facing": [
+        0.8660254037844387,
+        -0.49999999999999994,
+        0
+       ]
+      },
+      {
+       "kind": "head",
+       "bank": 1,
+       "position": [
+        0.17869702892078074,
+        0.30951233325239735,
+        0
+       ],
+       "facing": [
+        0.49999999999999994,
+        0.8660254037844387,
+        0
+       ]
+      },
+      {
+       "kind": "oilPan",
+       "bank": 0,
+       "position": [
+        0,
+        -0.11424999999999999,
+        0
+       ],
+       "facing": [
+        0,
+        -1,
+        0
+       ]
+      },
+      {
+       "kind": "frontCover",
+       "bank": 0,
+       "position": [
+        0,
+        0.167804693877551,
+        -0.20445000000000002
+       ],
+       "facing": [
+        0,
+        0,
+        -1
+       ]
+      }
+     ]
+    }
+   },
+   "launch": {
+    "ratios": [
+     3.538,
+     1.913,
+     1.407,
+     1.091,
+     0.8313181360868414,
+     0.7382159915276674
+    ],
+    "finalDrive": 3.777,
+    "tyreRadius": 0.327,
+    "tyreGrip": 1.3,
+    "mass": 1490,
+    "drivenLoad": 0.61,
+    "frontWheelDrive": false,
+    "tractionControl": true,
+    "launchRpm": 3550,
+    "shiftRpm": 6950,
+    "shiftTime": 0.3,
+    "dualClutch": false,
+    "dyno": false,
+    "sweepRate": 500
+   },
+   "fittedExhaust": {
+    "pipe": [
+     {
+      "id": "seg702",
+      "kind": "pipe",
+      "length": 0.45,
+      "dIn": 0.038418525635427504,
+      "dOut": 0.038418525635427504,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ],
+    "collector": [
+     {
+      "id": "seg703",
+      "kind": "cone",
+      "length": 0.16,
+      "dIn": 0.04802315704428438,
+      "dOut": 0.06121941128425199,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg704",
+      "kind": "pipe",
+      "length": 0.6500000000000004,
+      "dIn": 0.06121941128425199,
+      "dOut": 0.06121941128425199,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg705",
+      "kind": "chamber",
+      "length": 0.6,
+      "dIn": 0.06121941128425199,
+      "dOut": 0.15304852821062997,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg706",
+      "kind": "pipe",
+      "length": 0.5,
+      "dIn": 0.06121941128425199,
+      "dOut": 0.06121941128425199,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ]
+   }
+  },
+  {
    "name": "V8, Chevrolet LT2",
    "engine": {
+    "directInjection": true,
     "cylinders": 8,
     "vAngle": 90,
     "crankType": "crossplane",
@@ -7097,6 +8186,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": true,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -7131,7 +8224,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 6600,
      "idleRpm": 800,
@@ -7154,7 +8253,7 @@
     },
     "pipe": [
      {
-      "id": "seg679",
+      "id": "seg711",
       "kind": "pipe",
       "length": 0.85,
       "dIn": 0.044,
@@ -7165,7 +8264,7 @@
     ],
     "collector": [
      {
-      "id": "seg680",
+      "id": "seg712",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.066,
@@ -7174,7 +8273,7 @@
       "pitch": 0
      },
      {
-      "id": "seg681",
+      "id": "seg713",
       "kind": "pipe",
       "length": 1,
       "dIn": 0.076,
@@ -7183,7 +8282,7 @@
       "pitch": 0
      },
      {
-      "id": "seg682",
+      "id": "seg714",
       "kind": "chamber",
       "length": 0.45,
       "dIn": 0.076,
@@ -7192,7 +8291,7 @@
       "pitch": 0
      },
      {
-      "id": "seg683",
+      "id": "seg715",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.07,
@@ -7346,7 +8445,7 @@
    "fittedExhaust": {
     "pipe": [
      {
-      "id": "seg1445",
+      "id": "seg1477",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.034339999999999996,
@@ -7357,7 +8456,7 @@
     ],
     "collector": [
      {
-      "id": "seg1446",
+      "id": "seg1478",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.04292499999999999,
@@ -7366,7 +8465,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1447",
+      "id": "seg1479",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.0631856,
@@ -7375,7 +8474,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1448",
+      "id": "seg1480",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.0631856,
@@ -7384,7 +8483,409 @@
       "pitch": 0
      },
      {
-      "id": "seg1449",
+      "id": "seg1481",
+      "kind": "pipe",
+      "length": 0.5,
+      "dIn": 0.0631856,
+      "dOut": 0.0631856,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "V8, Chevrolet LT4",
+   "engine": {
+    "directInjection": true,
+    "cylinders": 8,
+    "vAngle": 90,
+    "crankType": "crossplane",
+    "exhaustLayout": "perBank",
+    "exhaustHeaders": true,
+    "headerRun": "lengthways",
+    "rpm": 800,
+    "idleRpm": 800,
+    "load": 0,
+    "throttle": 0,
+    "revLimit": 6500,
+    "flywheelInertia": 0.3,
+    "pipeCellSize": 0.035,
+    "bore": 0.10325,
+    "stroke": 0.092,
+    "rodLength": 0.1556,
+    "compressionRatio": 10,
+    "pushrods": true,
+    "exValveDia": 0.0404,
+    "inValveDia": 0.054,
+    "maxLift": 0.014,
+    "evo": 104,
+    "evc": 392,
+    "ivo": 338,
+    "ivc": 602,
+    "intakeRunnerLength": 0.25,
+    "intakeRunnerDia": 0.056,
+    "throttleDia": 0.087,
+    "outputGain": 2.1,
+    "blowerKind": "roots",
+    "blowerRatio": 3.1,
+    "blowerDisplacement": 0.00174,
+    "boostTarget": 65500.22,
+    "blowerBoostControl": true,
+    "intercooler": 0.7
+   },
+   "config": {
+    "engine": {
+     "engineType": "piston",
+     "cylinders": 8,
+     "vAngle": 90,
+     "firingOffset": null,
+     "firingOrder": null,
+     "firingIntervals": null,
+     "crankType": "crossplane",
+     "exhaustLayout": "perBank",
+     "exhaustHeaders": true,
+     "headerRun": "lengthways",
+     "bore": 0.10325,
+     "stroke": 0.092,
+     "rodLength": 0.1556,
+     "compressionRatio": 10,
+     "rotorRadius": 0.105,
+     "eccentricity": 0.015,
+     "rotorWidth": 0.08,
+     "linkPinRadius": 0,
+     "linkRodLength": 0,
+     "exValveDia": 0.0404,
+     "exValveCount": 1,
+     "portLength": 0.055,
+     "inValveDia": 0.054,
+     "inValveCount": 1,
+     "maxLift": 0.014,
+     "evo": 104,
+     "evc": 392,
+     "ivo": 338,
+     "ivc": 602,
+     "camSwitchRpm": 0,
+     "highEvo": 128,
+     "highEvc": 378,
+     "highIvo": 342,
+     "highIvc": 576,
+     "highMaxLift": 0.0095,
+     "vvtIntakeLow": 0,
+     "vvtIntakeHigh": 0,
+     "vvtExhaustLow": 0,
+     "vvtExhaustHigh": 0,
+     "vvtLowRpm": 2000,
+     "vvtHighRpm": 6000,
+     "vvtLinked": false,
+     "pushrods": true,
+     "fuel": "gasoline",
+     "ignition": 695,
+     "burnDuration": 55,
+     "advanceCurve": true,
+     "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": true,
+     "intakeAirTemp": 0,
+     "fuelCut": true,
+     "overrunCrackle": false,
+     "crackleIntensity": 0.6,
+     "combustionVariability": 1,
+     "smokeLambda": 1.45,
+     "maxFuel": 0,
+     "recipMass": 0.55,
+     "throttle": 0,
+     "throttleDia": 0.087,
+     "plenumVolume": 0,
+     "plenumLength": 0,
+     "plenumWidth": 0,
+     "plenumHeight": 0,
+     "plenumTaper": 0.4,
+     "dualPlenum": false,
+     "plenumBalanceRpm": 0,
+     "plenumBalanceShutRpm": 0,
+     "plenumBalanceReopenRpm": 0,
+     "airboxVolume": 0,
+     "snorkelLength": 0.3,
+     "snorkelDia": 0,
+     "intakeRunnerLength": 0.25,
+     "intakeRunnerDia": 0.056,
+     "intakeRunnerShortLength": 0,
+     "intakeSwitchRpm": 5000,
+     "intakeVariable": false,
+     "intakeVariableLowRpm": 5000,
+     "intakeVariableHighRpm": 8000,
+     "boostTarget": 65500.22,
+     "turboSize": 0,
+     "intercooler": 0.7,
+     "blowOff": "atmospheric",
+     "turboNoise": 1,
+     "blowerRatio": 3.1,
+     "blowerKind": "roots",
+     "blowerDia": 0,
+     "blowerDisplacement": 0.00174,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": true,
+     "torqueLimit": 0,
+     "rpm": 800,
+     "revLimit": 6500,
+     "idleRpm": 800,
+     "freeRunning": false,
+     "flywheelInertia": 0.3,
+     "load": 0,
+     "portGasTemp": 950,
+     "pipeCellSize": 0.035,
+     "pipeWallThickness": 0.0012,
+     "pipeMaterial": "mildSteel",
+     "airSpeed": 0,
+     "exhaustHeight": 0.35,
+     "cylinderSpread": 0.3,
+     "groundReflection": 0.7,
+     "room": "outdoors",
+     "outputGain": 2.1,
+     "mechNoise": 0.45,
+     "throatNoise": 0.5,
+     "jetNoise": 0.5
+    },
+    "pipe": [
+     {
+      "id": "seg1486",
+      "kind": "pipe",
+      "length": 0.85,
+      "dIn": 0.044,
+      "dOut": 0.044,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ],
+    "collector": [
+     {
+      "id": "seg1487",
+      "kind": "cone",
+      "length": 0.16,
+      "dIn": 0.066,
+      "dOut": 0.076,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg1488",
+      "kind": "pipe",
+      "length": 1,
+      "dIn": 0.076,
+      "dOut": 0.076,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg1489",
+      "kind": "chamber",
+      "length": 0.45,
+      "dIn": 0.076,
+      "dOut": 0.2,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg1490",
+      "kind": "pipe",
+      "length": 0.5,
+      "dIn": 0.07,
+      "dOut": 0.07,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ],
+    "sources": {
+     "mouths": [
+      {
+       "duct": "collector0",
+       "position": [
+        -0.3378734548553023,
+        0.04550247850419463,
+        2.6245758809704203
+       ]
+      },
+      {
+       "duct": "collector1",
+       "position": [
+        0.3378734548553023,
+        0.04550247850419463,
+        2.6405758809704203
+       ]
+      }
+     ],
+     "intake": [
+      0.456740678779915,
+      0.6602994477201969,
+      -0.41245885304699986
+     ],
+     "engine": [
+      0,
+      0.17790861111111111,
+      0
+     ],
+     "turbo": [
+      0,
+      0.3636730581108861,
+      0
+     ],
+     "surfaces": [
+      {
+       "kind": "blockSide",
+       "bank": 0,
+       "position": [
+        -0.19077819523833184,
+        0.02285801237605649,
+        0
+       ],
+       "facing": [
+        -0.7071067811865476,
+        -0.7071067811865475,
+        0
+       ]
+      },
+      {
+       "kind": "head",
+       "bank": 0,
+       "position": [
+        -0.25433904170643895,
+        0.25433904170643895,
+        0
+       ],
+       "facing": [
+        -0.7071067811865475,
+        0.7071067811865476,
+        0
+       ]
+      },
+      {
+       "kind": "blockSide",
+       "bank": 1,
+       "position": [
+        0.19077819523833184,
+        0.02285801237605649,
+        0
+       ],
+       "facing": [
+        0.7071067811865476,
+        -0.7071067811865475,
+        0
+       ]
+      },
+      {
+       "kind": "head",
+       "bank": 1,
+       "position": [
+        0.25433904170643895,
+        0.25433904170643895,
+        0
+       ],
+       "facing": [
+        0.7071067811865475,
+        0.7071067811865476,
+        0
+       ]
+      },
+      {
+       "kind": "oilPan",
+       "bank": 0,
+       "position": [
+        0,
+        -0.121,
+        0
+       ],
+       "facing": [
+        0,
+        -1,
+        0
+       ]
+      },
+      {
+       "kind": "frontCover",
+       "bank": 0,
+       "position": [
+        0,
+        0.17790861111111111,
+        -0.299425
+       ],
+       "facing": [
+        0,
+        0,
+        -1
+       ]
+      }
+     ]
+    }
+   },
+   "launch": {
+    "ratios": [
+     2.29,
+     1.61,
+     1.21,
+     1,
+     0.81,
+     0.67,
+     0.5
+    ],
+    "finalDrive": 3.42,
+    "tyreRadius": 0.338,
+    "tyreGrip": 1.3054000000000001,
+    "mass": 1673,
+    "drivenLoad": 0.5,
+    "frontWheelDrive": false,
+    "tractionControl": true,
+    "launchRpm": 3250,
+    "shiftRpm": 6350,
+    "shiftTime": 0.4,
+    "dualClutch": false,
+    "dyno": false,
+    "sweepRate": 500
+   },
+   "fittedExhaust": {
+    "pipe": [
+     {
+      "id": "seg2252",
+      "kind": "pipe",
+      "length": 0.45,
+      "dIn": 0.034339999999999996,
+      "dOut": 0.034339999999999996,
+      "yaw": 0,
+      "pitch": 0
+     }
+    ],
+    "collector": [
+     {
+      "id": "seg2253",
+      "kind": "cone",
+      "length": 0.16,
+      "dIn": 0.04292499999999999,
+      "dOut": 0.0631856,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg2254",
+      "kind": "pipe",
+      "length": 0.6500000000000004,
+      "dIn": 0.0631856,
+      "dOut": 0.0631856,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg2255",
+      "kind": "chamber",
+      "length": 0.6,
+      "dIn": 0.0631856,
+      "dOut": 0.157964,
+      "yaw": 0,
+      "pitch": 0
+     },
+     {
+      "id": "seg2256",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.0631856,
@@ -7398,6 +8899,7 @@
   {
    "name": "V8, Chevrolet LT6",
    "engine": {
+    "directInjection": true,
     "cylinders": 8,
     "vAngle": 90,
     "crankType": "flatplane",
@@ -7493,6 +8995,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": true,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -7527,7 +9033,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 8600,
      "idleRpm": 800,
@@ -7550,7 +9062,7 @@
     },
     "pipe": [
      {
-      "id": "seg1454",
+      "id": "seg2261",
       "kind": "pipe",
       "length": 0.41,
       "dIn": 0.045,
@@ -7561,7 +9073,7 @@
     ],
     "collector": [
      {
-      "id": "seg1455",
+      "id": "seg2262",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.068,
@@ -7570,7 +9082,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1456",
+      "id": "seg2263",
       "kind": "pipe",
       "length": 0.9,
       "dIn": 0.076,
@@ -7579,7 +9091,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1457",
+      "id": "seg2264",
       "kind": "chamber",
       "length": 0.4,
       "dIn": 0.076,
@@ -7588,7 +9100,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1458",
+      "id": "seg2265",
       "kind": "pipe",
       "length": 0.35,
       "dIn": 0.07,
@@ -8317,7 +9829,7 @@
    "fittedExhaust": {
     "pipe": [
      {
-      "id": "seg1470",
+      "id": "seg2277",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.042673894244608136,
@@ -8328,7 +9840,7 @@
     ],
     "collector": [
      {
-      "id": "seg1471",
+      "id": "seg2278",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.05334236780576017,
@@ -8337,7 +9849,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1472",
+      "id": "seg2279",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.07851996541007897,
@@ -8346,7 +9858,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1473",
+      "id": "seg2280",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.07851996541007897,
@@ -8355,7 +9867,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1474",
+      "id": "seg2281",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.07851996541007897,
@@ -8369,6 +9881,7 @@
   {
    "name": "Boxer four, Subaru FA20D",
    "engine": {
+    "directInjection": true,
     "cylinders": 4,
     "vAngle": 180,
     "crankType": "boxer",
@@ -8454,6 +9967,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": true,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -8488,7 +10005,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 7500,
      "idleRpm": 800,
@@ -8511,7 +10034,7 @@
     },
     "pipe": [
      {
-      "id": "seg1479",
+      "id": "seg2286",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.03514886387922091,
@@ -8522,7 +10045,7 @@
     ],
     "collector": [
      {
-      "id": "seg1485",
+      "id": "seg2292",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.04393607984902613,
@@ -8531,7 +10054,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1486",
+      "id": "seg2293",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.06467390953776647,
@@ -8540,7 +10063,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1487",
+      "id": "seg2294",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.06467390953776647,
@@ -8549,7 +10072,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1488",
+      "id": "seg2295",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.06467390953776647,
@@ -9160,7 +10683,7 @@
    "fittedExhaust": {
     "pipe": [
      {
-      "id": "seg1498",
+      "id": "seg2305",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.03514886387922091,
@@ -9171,7 +10694,7 @@
     ],
     "collector": [
      {
-      "id": "seg1499",
+      "id": "seg2306",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.04393607984902613,
@@ -9180,7 +10703,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1500",
+      "id": "seg2307",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.06467390953776647,
@@ -9189,7 +10712,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1501",
+      "id": "seg2308",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.06467390953776647,
@@ -9198,7 +10721,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1502",
+      "id": "seg2309",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.06467390953776647,
@@ -9296,6 +10819,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -9330,7 +10857,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 800,
      "revLimit": 8500,
      "idleRpm": 800,
@@ -9353,7 +10886,7 @@
     },
     "pipe": [
      {
-      "id": "seg1507",
+      "id": "seg2314",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.04447701653663384,
@@ -9364,7 +10897,7 @@
     ],
     "collector": [
      {
-      "id": "seg1513",
+      "id": "seg2320",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.0555962706707923,
@@ -9373,7 +10906,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1514",
+      "id": "seg2321",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.07087353621768848,
@@ -9382,7 +10915,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1515",
+      "id": "seg2322",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.07087353621768848,
@@ -9391,7 +10924,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1516",
+      "id": "seg2323",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.07087353621768848,
@@ -10023,7 +11556,7 @@
    "fittedExhaust": {
     "pipe": [
      {
-      "id": "seg1526",
+      "id": "seg2333",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.04447701653663384,
@@ -10034,7 +11567,7 @@
     ],
     "collector": [
      {
-      "id": "seg1527",
+      "id": "seg2334",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.0555962706707923,
@@ -10043,7 +11576,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1528",
+      "id": "seg2335",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.07087353621768848,
@@ -10052,7 +11585,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1529",
+      "id": "seg2336",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.07087353621768848,
@@ -10061,7 +11594,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1530",
+      "id": "seg2337",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.07087353621768848,
@@ -10160,6 +11693,10 @@
      "burnDuration": 60,
      "advanceCurve": true,
      "lambda": 1,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -10194,7 +11731,13 @@
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 0,
+     "blowerKind": "centrifugal",
      "blowerDia": 0,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 2400,
      "revLimit": 9300,
      "idleRpm": 2400,
@@ -10217,7 +11760,7 @@
     },
     "pipe": [
      {
-      "id": "seg1535",
+      "id": "seg2342",
       "kind": "pipe",
       "length": 0.55,
       "dIn": 0.055,
@@ -10228,7 +11771,7 @@
     ],
     "collector": [
      {
-      "id": "seg1536",
+      "id": "seg2343",
       "kind": "cone",
       "length": 0.15,
       "dIn": 0.065,
@@ -10237,7 +11780,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1537",
+      "id": "seg2344",
       "kind": "pipe",
       "length": 1.2,
       "dIn": 0.1,
@@ -10366,7 +11909,7 @@
    "fittedExhaust": {
     "pipe": [
      {
-      "id": "seg1920",
+      "id": "seg2727",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.0425,
@@ -10377,7 +11920,7 @@
     ],
     "collector": [
      {
-      "id": "seg1921",
+      "id": "seg2728",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.053125000000000006,
@@ -10386,7 +11929,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1922",
+      "id": "seg2729",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.0782,
@@ -10395,7 +11938,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1923",
+      "id": "seg2730",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.0782,
@@ -10404,7 +11947,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1924",
+      "id": "seg2731",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.0782,
@@ -10448,6 +11991,7 @@
     "blowerRatio": 10,
     "blowerDia": 0.2,
     "boostTarget": 23000,
+    "intercooler": 0,
     "throttleDia": 0.1,
     "intakeRunnerLength": 0.9,
     "intakeRunnerDia": 0.056,
@@ -10503,6 +12047,10 @@
      "burnDuration": 55,
      "advanceCurve": true,
      "lambda": 0.85,
+     "octane": 98,
+     "knockControl": true,
+     "directInjection": false,
+     "intakeAirTemp": 0,
      "fuelCut": true,
      "overrunCrackle": false,
      "crackleIntensity": 0.6,
@@ -10533,11 +12081,17 @@
      "intakeVariableHighRpm": 8000,
      "boostTarget": 23000,
      "turboSize": 0,
-     "intercooler": 0.7,
+     "intercooler": 0,
      "blowOff": "atmospheric",
      "turboNoise": 1,
      "blowerRatio": 10,
+     "blowerKind": "centrifugal",
      "blowerDia": 0.2,
+     "blowerDisplacement": 0,
+     "blowerPosition": "afterThrottle",
+     "blowerClutchRpm": 0,
+     "blowerBoostControl": false,
+     "torqueLimit": 0,
      "rpm": 650,
      "revLimit": 2500,
      "idleRpm": 650,
@@ -10560,7 +12114,7 @@
     },
     "pipe": [
      {
-      "id": "seg1929",
+      "id": "seg2736",
       "kind": "pipe",
       "length": 0.12,
       "dIn": 0.055,
@@ -10571,7 +12125,7 @@
     ],
     "collector": [
      {
-      "id": "seg1930",
+      "id": "seg2737",
       "kind": "cone",
       "length": 0.15,
       "dIn": 0.088,
@@ -10580,7 +12134,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1931",
+      "id": "seg2738",
       "kind": "pipe",
       "length": 1.2,
       "dIn": 0.11,
@@ -10827,7 +12381,7 @@
    "fittedExhaust": {
     "pipe": [
      {
-      "id": "seg1971",
+      "id": "seg2778",
       "kind": "pipe",
       "length": 0.45,
       "dIn": 0.04334999999999999,
@@ -10838,7 +12392,7 @@
     ],
     "collector": [
      {
-      "id": "seg1972",
+      "id": "seg2779",
       "kind": "cone",
       "length": 0.16,
       "dIn": 0.05418749999999999,
@@ -10847,7 +12401,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1973",
+      "id": "seg2780",
       "kind": "pipe",
       "length": 0.6500000000000004,
       "dIn": 0.11964599999999997,
@@ -10856,7 +12410,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1974",
+      "id": "seg2781",
       "kind": "chamber",
       "length": 0.6,
       "dIn": 0.11964599999999997,
@@ -10865,7 +12419,7 @@
       "pitch": 0
      },
      {
-      "id": "seg1975",
+      "id": "seg2782",
       "kind": "pipe",
       "length": 0.5,
       "dIn": 0.11964599999999997,
@@ -10883,7 +12437,7 @@
    "description": "Short straight pipe, no silencer. Raw and loud, strongly tuned.",
    "segments": [
     {
-     "id": "seg1985",
+     "id": "seg2792",
      "kind": "pipe",
      "length": 0.42,
      "dIn": 0.042,
@@ -10892,7 +12446,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1986",
+     "id": "seg2793",
      "kind": "pipe",
      "length": 0.18,
      "dIn": 0.048,
@@ -10907,7 +12461,7 @@
    "description": "Header into a long taper. Broad, brassy, race-bike bark.",
    "segments": [
     {
-     "id": "seg1987",
+     "id": "seg2794",
      "kind": "pipe",
      "length": 0.3,
      "dIn": 0.04,
@@ -10916,7 +12470,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1988",
+     "id": "seg2795",
      "kind": "cone",
      "length": 0.55,
      "dIn": 0.04,
@@ -10931,7 +12485,7 @@
    "description": "Diffuser then reverse cone. The classic two-stroke-style pulse tuner.",
    "segments": [
     {
-     "id": "seg1989",
+     "id": "seg2796",
      "kind": "pipe",
      "length": 0.22,
      "dIn": 0.038,
@@ -10940,7 +12494,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1990",
+     "id": "seg2797",
      "kind": "cone",
      "length": 0.3,
      "dIn": 0.038,
@@ -10949,7 +12503,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1991",
+     "id": "seg2798",
      "kind": "pipe",
      "length": 0.12,
      "dIn": 0.11,
@@ -10958,7 +12512,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1992",
+     "id": "seg2799",
      "kind": "cone",
      "length": 0.24,
      "dIn": 0.11,
@@ -10967,7 +12521,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1993",
+     "id": "seg2800",
      "kind": "pipe",
      "length": 0.16,
      "dIn": 0.026,
@@ -10982,7 +12536,7 @@
    "description": "Long header, expansion can, short tailpipe. Quiet and boomy.",
    "segments": [
     {
-     "id": "seg1994",
+     "id": "seg2801",
      "kind": "pipe",
      "length": 0.6,
      "dIn": 0.042,
@@ -10991,7 +12545,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1995",
+     "id": "seg2802",
      "kind": "chamber",
      "length": 0.34,
      "dIn": 0.042,
@@ -11000,7 +12554,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1996",
+     "id": "seg2803",
      "kind": "pipe",
      "length": 0.3,
      "dIn": 0.04,
@@ -11015,7 +12569,7 @@
    "description": "Very long primary. Low first resonance, strong low-rpm pull.",
    "segments": [
     {
-     "id": "seg1997",
+     "id": "seg2804",
      "kind": "pipe",
      "length": 0.9,
      "dIn": 0.04,
@@ -11024,7 +12578,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1998",
+     "id": "seg2805",
      "kind": "cone",
      "length": 0.35,
      "dIn": 0.04,
@@ -11033,7 +12587,7 @@
      "pitch": 0
     },
     {
-     "id": "seg1999",
+     "id": "seg2806",
      "kind": "pipe",
      "length": 0.25,
      "dIn": 0.06,
@@ -11048,7 +12602,7 @@
    "description": "Flat oval can with its pipes at opposite sides. Rings across the can, rougher in the mids.",
    "segments": [
     {
-     "id": "seg2000",
+     "id": "seg2807",
      "kind": "pipe",
      "length": 0.6,
      "dIn": 0.042,
@@ -11057,7 +12611,7 @@
      "pitch": 0
     },
     {
-     "id": "seg2001",
+     "id": "seg2808",
      "kind": "chamber",
      "length": 0.4,
      "dIn": 0.042,
@@ -11070,7 +12624,7 @@
      "offsetOut": -0.07
     },
     {
-     "id": "seg2002",
+     "id": "seg2809",
      "kind": "pipe",
      "length": 0.3,
      "dIn": 0.04,

@@ -63,6 +63,8 @@ import {
   isRotary,
   type EngineType,
   type BlowOff,
+  type BlowerKind,
+  type BlowerPosition,
   type Car,
   type Fuel,
   type Drive,
@@ -77,6 +79,8 @@ import {
   DEFAULT_ENGINE,
   type SegmentKind,
   BLOW_OFFS,
+  BLOWER_KINDS,
+  BLOWER_POSITIONS,
   PIPE_MATERIALS,
   ROOMS,
   CHAMBER_SECTIONS,
@@ -353,6 +357,9 @@ export class Panel {
   private radialRow!: HTMLElement;
   /** What the geared blower is doing, and the text last shown there. */
   private blowerReadout!: HTMLElement;
+  /** What the knock control is doing, and the text last shown there. */
+  private knockReadout!: HTMLElement;
+  private knockText = '';
   private blowerText = '';
   /** The Layout section's rows only a piston engine has, and only a rotary. */
   private pistonLayout: HTMLElement[] = [];
@@ -1664,22 +1671,47 @@ export class Panel {
     showTuned();
     this.refreshIntake = showTuned;
 
-    // A geared blower behind the throttle, as a radial's in its rear case.
+    // A geared blower behind the throttle: a radial's impeller in its rear case, or a Roots blower or a
+    // twin-screw on a V8's valley.
     this.blowerReadout = el('div', 'readout hidden', intake);
+    const kindRow = el('div', 'row', intake);
+    el('label', '', kindRow).textContent = 'Blower';
+    const kindSel = el('select', '', kindRow) as HTMLSelectElement;
+    const kindNames: Record<BlowerKind, string> = {
+      centrifugal: 'Centrifugal',
+      roots: 'Roots',
+      screw: 'Twin-screw',
+    };
+    for (const k of BLOWER_KINDS) kindSel.appendChild(option(k, kindNames[k]));
+    kindSel.value = spec.blowerKind;
+    kindSel.addEventListener('change', () => {
+      this.cb.onEngine({ blowerKind: kindSel.value as BlowerKind });
+      showBlower();
+    });
+    kindRow.title =
+      'What blows into the intake with the gear above 0. A centrifugal impeller makes its pressure as the ' +
+      'square of its speed, so its boost comes late. A Roots blower’s lobed rotors sweep the same air ' +
+      'every turn, so its boost comes in from low down and holds; it compresses none of it on the way, the ' +
+      'plenum’s air rushing back into each pocket as it opens, which makes it hot and gives it its ' +
+      'whine. A twin-screw’s rotors shrink each pocket before it opens, so it runs cooler and takes less ' +
+      'to turn near the boost it is built for, with a higher, smoother whine.';
     this.slider(intake, {
       label: 'Blower gear',
       min: 0,
       max: 14,
-      step: 0.1,
+      step: 0.05,
       value: spec.blowerRatio,
       sync: () => this.config.engine.blowerRatio,
-      format: (v) => (v > 0 ? `${v.toFixed(1)}:1` : 'none'),
-      onInput: (v) => this.cb.onEngine({ blowerRatio: v }),
+      format: (v) => (v > 0 ? `${v.toFixed(2)}:1` : 'none'),
+      onInput: (v) => {
+        this.cb.onEngine({ blowerRatio: v });
+        showBlower();
+      },
     }).row.title =
-      'A centrifugal blower\u2019s impeller behind the throttle, geared to the crank: this many turns for each ' +
-      'of the crank\u2019s. Geared, its boost rises with the engine\u2019s speed, as the square of the ' +
-      'impeller\u2019s, and the power to turn it comes off the crank. The R-985\u2019s turns at 10:1.';
-    this.slider(intake, {
+      'Turns of the blower’s impeller or rotors for each of the crank’s, through its gears or its ' +
+      'belt’s pulleys; 0 for no blower. The power to turn it comes off the crank. The R-985’s impeller ' +
+      'turns at 10:1; the LT4’s Roots blower at about 3:1.';
+    const diaRow = this.slider(intake, {
       label: 'Impeller diameter',
       min: 0,
       max: 0.4,
@@ -1688,9 +1720,135 @@ export class Panel {
       sync: () => this.config.engine.blowerDia,
       format: (v) => (v > 0 ? `${(v * 1000).toFixed(0)} mm` : 'auto'),
       onInput: (v) => this.cb.onEngine({ blowerDia: v }),
-    }).row.title =
-      'The blower impeller\u2019s tip diameter: with the gear, its tip speed, which sets the pressure it makes. ' +
+    }).row;
+    diaRow.title =
+      'The blower impeller’s tip diameter: with the gear, its tip speed, which sets the pressure it makes. ' +
       'Auto sizes it to make the boost target at the rev limit on a full throttle.';
+    const sweptRow = this.slider(intake, {
+      label: 'Blower displacement',
+      min: 0,
+      max: 4,
+      step: 0.01,
+      value: spec.blowerDisplacement * 1000,
+      sync: () => this.config.engine.blowerDisplacement * 1000,
+      format: (v) => (v > 0 ? `${v.toFixed(2)} L a turn` : 'auto'),
+      onInput: (v) => this.cb.onEngine({ blowerDisplacement: v / 1000 }),
+    }).row;
+    sweptRow.title =
+      'The air its rotors sweep each turn: with the gear and the engine’s speed, how much it blows in, ' +
+      'and so its boost. The LT4’s Eaton TVS sweeps 1.74 L. Auto sizes it to make the boost target at the ' +
+      'rev limit on a full throttle. A bypass valve round it opens as the throttle closes, so off boost it ' +
+      'takes little to turn.';
+    const coolerRow = this.slider(intake, {
+      label: 'Charge cooler',
+      min: 0,
+      max: 1,
+      step: 0.01,
+      value: spec.intercooler,
+      sync: () => this.config.engine.intercooler,
+      format: (v) => (v > 0 ? `${Math.round(v * 100)}%` : 'none'),
+      onInput: (v) => this.cb.onEngine({ intercooler: v }),
+    }).row;
+    coolerRow.title =
+      'How much of the blower’s heating a cooler between it and the plenum takes back out: the same ' +
+      'setting as a turbo’s intercooler. Hot air is thin, so without one the same boost makes less torque.';
+    const placeRow = el('div', 'row', intake);
+    el('label', '', placeRow).textContent = 'With turbos';
+    const placeSel = el('select', '', placeRow) as HTMLSelectElement;
+    const placeNames: Record<BlowerPosition, string> = {
+      afterThrottle: 'Behind the throttle (compound)',
+      beforeTurbo: 'Ahead of the turbos (twincharged)',
+    };
+    for (const p of BLOWER_POSITIONS) placeSel.appendChild(option(p, placeNames[p]));
+    placeSel.value = spec.blowerPosition;
+    placeSel.addEventListener('change', () => this.cb.onEngine({ blowerPosition: placeSel.value as BlowerPosition }));
+    placeRow.title =
+      'Where the blower sits when the engine has turbos too. Behind the throttle, the turbos blow into it and ' +
+      'the two compound, as on a drag car. Ahead of the turbos, it draws from the air and blows into their ' +
+      'compressors, a bypass flap round it, as on a twincharged road car. Either way its bypass valve holds ' +
+      'the manifold on the boost target: it fills in the boost before the turbos spool and stands aside once ' +
+      'they make it. Without turbos it is behind the throttle.';
+    const clutchRow = this.slider(intake, {
+      label: 'Blower clutch',
+      min: 0,
+      max: 9000,
+      step: 100,
+      value: spec.blowerClutchRpm,
+      sync: () => this.config.engine.blowerClutchRpm,
+      format: (v) => (v > 0 ? `lets go above ${formatRpm(v)} rpm` : 'none'),
+      onInput: (v) => this.cb.onEngine({ blowerClutchRpm: v }),
+    }).row;
+    clutchRow.title =
+      'An electromagnetic clutch in the blower’s pulley, as a twincharged engine’s: above this speed it lets ' +
+      'the blower go, its rotors run down and its bypass opens, so it takes nothing from the crank; 300 rpm ' +
+      'below, it takes it back. None keeps it turning with the crank.';
+    const boostControl = toggle(intake, 'Blower boost control', spec.blowerBoostControl, (on) => {
+      this.cb.onEngine({ blowerBoostControl: on });
+      showBlower();
+    });
+    boostControl.title =
+      'The blower\u2019s bypass valve driven to hold a boost target, as an ECU-driven valve can: shut below ' +
+      'the target, the blower making all it can, and opening as far as it takes above it to spill the rest. ' +
+      'The Evora 400 holds 8.41 psi and the LT4 9.5 psi this way. With turbos too it always does.';
+    const targetRow = this.slider(intake, {
+      label: 'Blower boost target',
+      min: 1,
+      max: 25,
+      step: 0.1,
+      value: spec.boostTarget / 6894.76,
+      sync: () => this.config.engine.boostTarget / 6894.76,
+      format: (v) => `${v.toFixed(1)} psi`,
+      onInput: (v) => this.cb.onEngine({ boostTarget: v * 6894.76 }),
+    }).row;
+    targetRow.title =
+      'The boost the bypass valve holds, over the atmosphere. It is the engine\u2019s boost target, which turbos on ' +
+      'the engine\u2019s own settings hold too, and which sizes a blower left on auto.';
+    const torqueRow = this.slider(intake, {
+      label: 'Torque limit',
+      min: 0,
+      max: 1500,
+      step: 5,
+      value: spec.torqueLimit,
+      sync: () => this.config.engine.torqueLimit,
+      format: (v) => (v > 0 ? `${Math.round(v)} N\u00b7m` : 'none'),
+      onInput: (v) => this.cb.onEngine({ torqueLimit: v }),
+    }).row;
+    torqueRow.title =
+      'The most brake torque the ECU lets the engine make, as a calibration protecting its gearbox does. On a ' +
+      'blown engine it lowers the boost the bypass valve holds wherever the engine would make more, so the ' +
+      'torque runs flat at the limit. The Evora 400 is held to 409 N\u00b7m.';
+    const showBlower = () => {
+      const e = this.config.engine;
+      kindSel.value = e.blowerKind;
+      placeSel.value = e.blowerPosition;
+      checkbox(boostControl).checked = e.blowerBoostControl;
+      const on = e.blowerRatio > 0;
+      boostControl.classList.toggle('hidden', !on);
+      torqueRow.classList.toggle('hidden', !on);
+      targetRow.classList.toggle('hidden', !on || !e.blowerBoostControl);
+      kindRow.classList.toggle('hidden', !on);
+      coolerRow.classList.toggle('hidden', !on);
+      placeRow.classList.toggle('hidden', !on);
+      clutchRow.classList.toggle('hidden', !on);
+      diaRow.classList.toggle('hidden', !on || e.blowerKind !== 'centrifugal');
+      sweptRow.classList.toggle('hidden', !on || e.blowerKind === 'centrifugal');
+    };
+    showBlower();
+    this.resyncers.push(showBlower);
+    // The air the intake draws: the atmosphere's, or hotter, under a bonnet.
+    this.slider(intake, {
+      label: 'Intake air',
+      min: 20,
+      max: 90,
+      step: 1,
+      value: spec.intakeAirTemp > 0 ? spec.intakeAirTemp - 273.15 : 20,
+      sync: () => (this.config.engine.intakeAirTemp > 0 ? this.config.engine.intakeAirTemp - 273.15 : 20),
+      format: (v) => (v <= 20 ? '20 \u00b0C (the atmosphere)' : `${Math.round(v)} \u00b0C`),
+      onInput: (v) => this.cb.onEngine({ intakeAirTemp: v <= 20 ? 0 : v + 273.15 }),
+    }).row.title =
+      'The temperature of the air the intake draws: the atmosphere\u2019s, or hotter, drawn from under a bonnet or ' +
+      'heated on its way to the throttle. Hotter air is thinner, so the engine, a blower or a turbo moves less ' +
+      'of it, and the charge is nearer to knocking.';
     this.resyncers.push(showTuned);
     tuned.title =
       'The speed at which the runners ram the charge in hardest: where their quarter-wave ' +
@@ -2106,6 +2264,34 @@ export class Panel {
       'Air-fuel ratio as a multiple of stoichiometric. Rich, the extra fuel has no oxygen to ' +
       'burn with; lean, each charge carries less fuel and burns slower, and past about 1.5 ' +
       'cycles start to misfire.';
+    // The fuel's octane, the knock control and direct injection, and what the knock control is doing.
+    this.knockReadout = el('div', 'readout hidden', comb);
+    const octane = this.slider(comb, {
+      label: 'Octane',
+      min: 85,
+      max: 115,
+      step: 1,
+      value: spec.octane,
+      sync: () => this.config.engine.octane,
+      format: (v) => `${Math.round(v)} RON${v >= 108 ? ' (race fuel)' : v >= 97 ? ' (super)' : v >= 94 ? ' (regular)' : ''}`,
+      onInput: (v) => this.cb.onEngine({ octane: v }),
+    });
+    octane.row.title =
+      'The gasoline\u2019s research octane number. The end gas, the charge the flame has not yet reached, is ' +
+      'compressed and heated as the burn raises the pressure; past what its octane stands it autoignites ' +
+      'all at once, and the engine knocks. Boost, compression and a hot charge bring it closer; a lower ' +
+      'octane makes it knock sooner.';
+    const knockControl = toggle(comb, 'Knock control', spec.knockControl, (on) => this.cb.onEngine({ knockControl: on }));
+    this.resyncers.push(() => (checkbox(knockControl).checked = this.config.engine.knockControl));
+    knockControl.title =
+      'A knock sensor, as every modern engine has: each cycle that knocks retards the spark 2 degrees, and ' +
+      'each that does not brings it back a quarter of one, so the engine runs at its knock limit and loses ' +
+      'the power the retard costs. Off, it knocks, and its chambers ring with the pinging.';
+    const direct = toggle(comb, 'Direct injection', spec.directInjection, (on) => this.cb.onEngine({ directInjection: on }));
+    this.resyncers.push(() => (checkbox(direct).checked = this.config.engine.directInjection));
+    direct.title =
+      'Fuel injected into the cylinders rather than their ports. It cools the charge as it evaporates, by ' +
+      'about 20 K, which keeps the end gas further from knocking.';
     const fuelCut = toggle(comb, 'Overrun fuel cut', spec.fuelCut, (on) => this.cb.onEngine({ fuelCut: on }));
     this.resyncers.push(() => (checkbox(fuelCut).checked = this.config.engine.fuelCut));
     fuelCut.title =
@@ -2142,7 +2328,9 @@ export class Panel {
       // A rotary burns gasoline here.
       fuelRow.classList.toggle('hidden', isRotary(this.config.engine));
       for (const row of [smoke.row, fullFuel.row]) row.classList.toggle('hidden', !diesel);
-      for (const row of [mixture.row, fuelCut, crackle, crackleLevel.row]) row.classList.toggle('hidden', diesel);
+      for (const row of [mixture.row, octane.row, knockControl, direct, fuelCut, crackle, crackleLevel.row]) {
+        row.classList.toggle('hidden', diesel);
+      }
       label(revLimit.row, diesel ? 'Governed speed' : 'Rev limiter');
       label(timing.row, diesel ? 'Injection timing' : 'Ignition advance');
       idle.row.title = diesel
@@ -3666,15 +3854,28 @@ export class Panel {
       this.camText = cams;
       this.camReadout.textContent = cams;
     }
-    // The blower's manifold pressure, as an aircraft's gauge reads it, its impeller's speed and its power.
+    // The knock control's retard, while it has any.
+    const knock = s.knockRetard && s.knockRetard >= 0.5 ? `Knock control retarding the spark ${s.knockRetard.toFixed(1)}°` : '';
+    if (knock !== this.knockText) {
+      this.knockText = knock;
+      this.knockReadout.textContent = knock;
+      this.knockReadout.classList.toggle('hidden', !knock);
+    }
+    // The blower's manifold pressure: a centrifugal's as an aircraft's gauge reads it, a Roots blower's or a
+    // twin-screw's as boost; its impeller's or rotors' speed, and its power.
     const b = s.blower;
-    const blower = b
-      ? `Manifold ${((b.manifold + GAS.pAmb) / 3386.39).toFixed(1)} inHg · impeller ${formatRpm(b.impellerRpm)} rpm · ` +
-        `${(b.power / 745.7).toFixed(0)} hp to turn it`
-      : '';
-    if (blower !== this.blowerText) {
-      this.blowerText = blower;
-      this.blowerReadout.textContent = blower;
+    const blower = !b
+      ? ''
+      : b.kind === 'centrifugal'
+        ? `Manifold ${((b.manifold + GAS.pAmb) / 3386.39).toFixed(1)} inHg · impeller ${formatRpm(b.rotorRpm)} rpm · ` +
+          `${(b.power / 745.7).toFixed(0)} hp to turn it`
+        : `${b.manifold >= 0 ? 'Boost' : 'Vacuum'} ${(Math.abs(b.manifold) / 6894.76).toFixed(1)} psi · rotors ` +
+          `${formatRpm(b.rotorRpm)} rpm · ${(b.power / 745.7).toFixed(0)} hp to turn it`;
+    const state = !b ? '' : !b.engaged ? ' · clutch out' : b.bypass > 0.05 ? ` · bypass ${Math.round(b.bypass * 100)}%` : '';
+    const blowerLine = blower + state;
+    if (blowerLine !== this.blowerText) {
+      this.blowerText = blowerLine;
+      this.blowerReadout.textContent = blowerLine;
       this.blowerReadout.classList.toggle('hidden', !b);
     }
     // The open turbo menu's: the boost they all make, and this turbo's own speed and valves.

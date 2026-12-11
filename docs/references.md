@@ -86,6 +86,11 @@ for. Plain-language definitions of the terms are in the [Glossary](glossary.md).
 
 ## Engines
 
+- <a id="stosic2005"></a>**Stosic, N., Smith, I. K. and Kovacevic, A. (2005).** *Screw
+  Compressors: Mathematical Modelling and Performance Calculation*. Springer.
+  — How a screw compressor's pockets close, shrink by their built-in volume ratio and open to the
+  outlet, over- or under-compressing off their design point; and the leakage through the clearances
+  round the rotors. A Roots blower is the same with no internal compression.
 - <a id="heywood2018"></a>**Heywood, J. B. (2018).** *Internal Combustion Engine Fundamentals*,
   2nd ed. McGraw-Hill Education.
   — The standard engine textbook. Covers the filling-and-emptying cylinder model, the Wiebe burn
@@ -99,7 +104,12 @@ for. Plain-language definitions of the terms are in the [Glossary](glossary.md).
   autoignition phenomena in internal combustion engines and rapid compression machines." *Fifth
   Symposium (International) on Combustion*, 347–356.
   [doi:10.1016/S0082-0784(55)80047-1](https://doi.org/10.1016/S0082-0784(55)80047-1)
-  — The integral of time over ignition delay that decides when an afterfire pocket lights.
+  — The integral of time over ignition delay that decides when an afterfire pocket lights, and when
+  a cycle's end gas knocks.
+- <a id="douaud1978"></a>**Douaud, A. M. and Eyzat, P. (1978).** "Four-octane-number method for
+  predicting the anti-knock behavior of fuels and engines." SAE Technical Paper 780080.
+  [doi:10.4271/780080](https://doi.org/10.4271/780080)
+  — The end gas's ignition delay for a gasoline of a given octane, which the knock model integrates.
 - <a id="zabetakis1965"></a>**Zabetakis, M. G. (1965).** "Flammability characteristics of
   combustible gases and vapors." U.S. Bureau of Mines Bulletin 627.
   — The lean flammability limit and how it widens with temperature (the Burgess–Wheeler rule),

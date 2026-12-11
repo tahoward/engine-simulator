@@ -123,3 +123,69 @@ describe('dual plenums', () => {
     }
   });
 });
+
+describe('a Roots blower or a twin-screw', () => {
+  const blown = ['V8, Chevrolet LT4', 'Supercharged V6, Lotus Evora 400'].map((name) => ENGINE_PRESETS.find((p) => p.name === name)!);
+  for (const [preset, kind] of blown.flatMap((p) => (['roots', 'screw'] as const).map((k) => [p, k] as const))) {
+    it(`is cast with the plenum's top and fed through its throttle body, clear of the airbox (${preset.name}, ${kind})`, () => {
+      const spec = { ...presetEngine(preset, defaultConfig().engine), blowerKind: kind };
+      const l = inletLayout(spec);
+      const rc = l.rotors!;
+      const { centre, size } = l.plenum;
+      const plenumTop = centre.y + size.y / 2;
+      // In the plenum's place: the case over the plenum's top, and its housing holding the whole of the
+      // plenum's section, so no plenum shows apart from it, down to the plenum's underside the runners leave.
+      expect(rc.axisY + rc.halfHeight).toBeGreaterThan(plenumTop);
+      expect(rc.axisY - rc.halfHeight).toBeLessThan(plenumTop);
+      const housing = new THREE.Shape(rc.housing);
+      const inside = (x: number, y: number) =>
+        THREE.ShapeUtils.isClockWise(rc.housing) === false &&
+        rc.housing.every((p, i) => {
+          const q = rc.housing[(i + 1) % rc.housing.length]!;
+          return (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x) >= -1e-9;
+        });
+      expect(housing.getPoints().length).toBeGreaterThan(3);
+      for (const [x, y] of [
+        [centre.x - size.x / 2, plenumTop],
+        [centre.x + size.x / 2, plenumTop],
+        [centre.x, centre.y - size.y / 2],
+      ] as const)
+        expect(inside(x, y)).toBe(true);
+      expect(Math.min(...rc.housing.map((p) => p.y))).toBeCloseTo(centre.y - size.y / 2, 9);
+      for (const r of l.runners) expect(inside(r.from.x, r.from.y)).toBe(true);
+      // The case the plenum's length, from its front.
+      expect(rc.front).toBeCloseTo(centre.z - size.z / 2, 9);
+      expect(rc.back).toBeGreaterThan(centre.z + size.z / 2 - 0.03);
+      // The pulley on the front end plate, on one rotor's axis; and the throttle body beside it on the
+      // rotors' axis, over the other rotor or further out, clear of the pulley's rim and inside the case.
+      const t = l.throttles[0]!;
+      const throttleR = t.bore / 2;
+      const bores = rc.halfWidth - rc.halfHeight;
+      expect(rc.pulley.y).toBeCloseTo(rc.axisY, 9);
+      expect(Math.abs(rc.pulley.x - centre.x)).toBeCloseTo(bores, 9);
+      expect(t.centre.y).toBeCloseTo(rc.axisY, 9);
+      expect(Math.sign(t.centre.x - centre.x)).toBe(-Math.sign(rc.pulley.x - centre.x));
+      expect(Math.abs(t.centre.x - rc.pulley.x)).toBeGreaterThan(rc.pulleyRadius + throttleR);
+      expect(Math.abs(t.centre.x - centre.x) + throttleR).toBeLessThan(rc.halfWidth + 0.006);
+      // The pulley the crank's 200 mm over the gear: the LT4's 65 mm at 3.1 to 1, smaller geared higher.
+      expect(2 * rc.pulleyRadius).toBeCloseTo(0.2 / spec.blowerRatio, 9);
+      const higher = inletLayout({ ...spec, blowerRatio: 4 }).rotors!;
+      expect(higher.pulleyRadius).toBeLessThan(rc.pulleyRadius);
+      const bigger = inletLayout({ ...spec, blowerDisplacement: 2.65e-3 }).rotors!;
+      expect(bigger.pulleyRadius).toBeCloseTo(rc.pulleyRadius, 9);
+      // The airbox and its tube clear of the casting.
+      const casting = new THREE.Box3(
+        new THREE.Vector3(centre.x - rc.halfWidth, rc.axisY - rc.halfHeight, centre.z - size.z / 2),
+        new THREE.Vector3(centre.x + rc.halfWidth, rc.top, rc.back + 0.02),
+      );
+      for (const tract of l.tracts) {
+        const box = new THREE.Box3().setFromCenterAndSize(tract.airbox.centre, tract.airbox.size);
+        expect(box.intersectsBox(casting)).toBe(false);
+        for (let i = 0; i <= 50; i++) {
+          const p = tract.tube.getPointAt(i / 50);
+          expect(casting.distanceToPoint(p), `tube at ${i / 50}`).toBeGreaterThan(0);
+        }
+      }
+    });
+  }
+});

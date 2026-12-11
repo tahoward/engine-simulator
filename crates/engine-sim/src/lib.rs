@@ -12,6 +12,7 @@ pub mod blower;
 pub mod compressor;
 pub mod cross_modes;
 pub mod cylinder;
+pub mod displacement_blower;
 pub mod drivetrain;
 pub mod dsp;
 pub mod engine_sim;

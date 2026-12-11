@@ -363,3 +363,12 @@ fn the_superquadro_mono_makes_about_the_real_engines_torque_and_power() {
     let hp = common::hp(t9750, 9750.0);
     assert!((hp - 77.5).abs() < 0.1 * 77.5, "{hp} hp at 9750 rpm");
 }
+
+/// The 2GR makes about the Evora's rated 350 N*m at 4700 rpm and 276 hp (280 PS) at 6400.
+#[test]
+fn the_2gr_makes_about_the_evoras_rated_torque_and_power() {
+    let [t4700, t6400] = common::brake_torques_at("V6, Toyota 2GR", 3.0, [4700.0, 6400.0]);
+    assert!((t4700 - 350.0).abs() < 0.05 * 350.0, "{t4700} N*m at 4700 rpm");
+    let hp = common::hp(t6400, 6400.0);
+    assert!((hp - 276.0).abs() < 0.05 * 276.0, "{hp} hp at 6400 rpm");
+}

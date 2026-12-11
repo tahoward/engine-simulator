@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::afterfire::Afterfire;
+use crate::blower::Blower;
 use crate::cylinder::{AdvanceIo, CrackleSpark, CylState, Cylinder, SpecInstance};
 use crate::drivetrain::{LaunchPhase, LaunchRun};
 use crate::dsp::{Delay, Impact, Noise, Resonator, soft_clip, wrap_cycle};
@@ -39,7 +40,7 @@ use crate::shell::ChamberShell;
 use crate::spec::{
     BankSnapshot, CV_REF, CV_SLOPE, CrankType, EngineConfig, EngineSnapshot, EngineSpec, EngineType, ExhaustLayout,
     FUEL_CUT_THROTTLE, Fuel, LaunchConfig, LaunchSnapshot, PIPE_PRESSURE_TAPS, PipeSegment, REV_LIMIT_HYSTERESIS_RPM,
-    BlowerSnapshot, ROTARY_PHASE, ROTOR_FACES, RunnerSize, T_REF, TurboSnapshot, TurboUnitSnapshot, ambient_sound_speed,
+    BlowerPosition, BlowerSnapshot, intake_air_temp, ROTARY_PHASE, ROTOR_FACES, RunnerSize, T_REF, TurboSnapshot, TurboUnitSnapshot, ambient_sound_speed,
     chamber_offset, chamber_spec, charges_per_two_turns, crank_pins, cylinder_spacing, density, displacement,
     exhaust_layout_of, exhaust_port_diameter, firing_plan, fuel_cut_rpms, fuel_fraction_at, full_load_torque, gas,
     head_of, intake_runner_of, is_radial, is_rotary, load_torque_of, physical_bank, physical_bank_count,
@@ -412,6 +413,14 @@ const DIESEL_BLOCK_GAIN: f64 = 0.1;
 const DIESEL_DPDT_BANDWIDTH_HZ: f64 = 6000.0;
 const DIESEL_STRUCTURE_LIMIT_HZ: f64 = 16000.0;
 
+/// The ECU's torque limit: the brake torque it feels, smoothed over this long, s; and how long the boost
+/// ceiling takes to follow the pressure that would make the limit, s.
+const TORQUE_SENSE_TAU: f64 = 0.1;
+const TORQUE_LIMIT_TAU: f64 = 0.1;
+/// The ceiling moves only once the spark has fired for this many of the torque's smoothing times since it
+/// was last cut, so no cut cycle is left in the torque it feels.
+const TORQUE_CLEAN: f64 = 3.0;
+
 /// A diesel's chamber ringing. Its premixed burn lights all at once, unevenly, and sets the gas in
 /// the chamber ringing at its own acoustic modes: `c alpha / (pi bore)`, with Draper's numbers for the
 /// first and second circumferential modes and the first radial, each with its share of the ring.
@@ -545,6 +554,8 @@ pub struct EngineSim {
     chamber: Vec<[Resonator; 3]>,
     chamber_burst: Vec<Impact>,
     chamber_last: Vec<f64>,
+    /// Whether the chambers ring: always a diesel's, and a petrol engine's once it has knocked.
+    chamber_rings: bool,
     needle: Vec<Resonator>,
     needle_impact: Vec<Impact>,
     dpdt_smooth: f64,
@@ -607,6 +618,16 @@ pub struct EngineSim {
     inject_fraction: f64,
     full_charge_kg: f64,
     torque_last: f64,
+    /// The ECU's torque limit: the brake torque it feels, smoothed, N*m, and the most boost it lets the
+    /// blower's bypass valve hold, gauge, Pa, infinite while it is not limiting.
+    torque_sensed: f64,
+    boost_ceiling: f64,
+    /// How long since the spark was last cut, s: the torque it feels says what the boost makes only once no
+    /// cut cycle is left in it.
+    since_cut: f64,
+    /// The brake torque for each pascal in the manifold, absolute, N*m/Pa, as the engine last fired cleanly:
+    /// what the torque limit reckons the boost would make while the spark is cut. 0 until it has fired.
+    torque_per_pa: f64,
     /// CFL substeps the gas solver took last sample.
     pub substeps: usize,
     omega: f64,
@@ -946,6 +967,13 @@ impl ValveCtx<'_> {
                 bank.needle = 2;
             }
         }
+        // A knock: the end gas going off at once rings the chamber, as a diesel's premixed burn does.
+        let knock = std::mem::take(&mut cyl.knock_pending);
+        if knock > 0.0 {
+            let heat = knock / (math::max(cyl.mass, 1e-9) * CV_REF);
+            bank.ring_rise = p_cyl * heat / math::max(t_cyl, 1.0);
+            bank.ring_temp = t_cyl + heat;
+        }
         bank.prev_angle = angle;
 
         // --- What the mechanism carries ---
@@ -1194,6 +1222,7 @@ impl EngineSim {
             chamber: Vec::new(),
             chamber_burst: Vec::new(),
             chamber_last: Vec::new(),
+            chamber_rings: false,
             needle: Vec::new(),
             needle_impact: Vec::new(),
             dpdt_smooth: 0.0,
@@ -1240,6 +1269,10 @@ impl EngineSim {
             inject_fraction: 0.0,
             full_charge_kg: 1.0,
             torque_last: 0.0,
+            torque_sensed: 0.0,
+            boost_ceiling: f64::INFINITY,
+            since_cut: 0.0,
+            torque_per_pa: 0.0,
             substeps: 0,
             omega: 0.0,
             omega_mean: 0.0,
@@ -1348,6 +1381,32 @@ impl EngineSim {
             }
         }
         self.load_torque_nm = load_torque_of(&self.spec.spec, self.boosted());
+        self.place_blower();
+    }
+
+    /// Put the blower where `blowerPosition` has it: behind the throttle, or ahead of the turbos where there
+    /// are any. With turbos, its bypass valve holds the boost.
+    fn place_blower(&mut self) {
+        // The torque limit reckons the engine afresh.
+        self.torque_per_pa = 0.0;
+        let spec = &self.spec.spec;
+        let twincharged = self.turbo.is_some();
+        let ahead = spec.blower_ratio > 0.0 && spec.blower_position == BlowerPosition::BeforeTurbo && twincharged;
+        self.plenum.set_blower_place(spec, !ahead, twincharged);
+        if let Some(t) = &mut self.turbo {
+            t.set_blower(spec, ahead);
+        }
+    }
+
+    /// The torque limit's state: the brake torque it feels, N*m, and the boost ceiling it sets, gauge, Pa,
+    /// infinite while it is not limiting.
+    pub fn torque_limit_state(&self) -> (f64, f64) {
+        (self.torque_sensed, self.boost_ceiling)
+    }
+
+    /// The geared blower, wherever it is.
+    pub fn blower(&self) -> Option<&Blower> {
+        self.plenum.blower().or_else(|| self.turbo.as_ref().and_then(|t| t.blower()))
     }
 
     /// Whether something blows into the intake: a turbo, or a geared blower.
@@ -2315,7 +2374,7 @@ impl EngineSim {
         let dt = 1.0 / self.sample_rate;
 
         // --- Crank speed ---
-        let inertia = math::max(self.spec.spec.flywheel_inertia, 1e-3) + self.plenum.blower_inertia();
+        let inertia = math::max(self.spec.spec.flywheel_inertia, 1e-3) + self.blower().map_or(0.0, |b| b.reflected_inertia());
         let torque = self.torque_last;
 
         if self.integrating_crank() {
@@ -2492,6 +2551,9 @@ impl EngineSim {
         };
         // --- Then the cylinders and afterfire, the plenum and its inlet tracts or the turbo, and the radiation ---
         self.plenum.set_crank_speed(self.omega);
+        if let Some(t) = &mut self.turbo {
+            t.set_blower_drive(self.omega, self.plenum.opening());
+        }
         let throttle_flow = self.step_sample(dt, run_io, limiter_cut, crackle, rpm);
         self.substeps = self.wg.result.substeps;
         for out in &self.bank_out {
@@ -2505,6 +2567,7 @@ impl EngineSim {
             self.charge_p = out.charge_p;
             self.charge_t = out.charge_t;
             turbo_pa = out.sound;
+            torque_sum -= out.blower_power / math::max(self.omega, 1.0);
         }
         if self.plenum.blower().is_some() {
             torque_sum -= self.plenum.blower_power() / math::max(self.omega, 1.0);
@@ -2563,10 +2626,13 @@ impl EngineSim {
             let x = self.knock[b].process(hit);
             if split { emit(&mut self.surface_pa, &self.pan_route, x) } else { direct_pa += x }
 
-            // A diesel's chamber ringing as its premixed charge lights, pitched to the gas it rings in,
-            // its pressure swinging with the rest of the cylinder's; and its injector needle ticking as
-            // it lifts and seats.
-            if diesel {
+            // A diesel's chamber ringing as its premixed charge lights, or any engine's as it knocks,
+            // pitched to the gas it rings in, its pressure swinging with the rest of the cylinder's; and a
+            // diesel's injector needle ticking as it lifts and seats.
+            if bank.ring_rise > 0.0 {
+                self.chamber_rings = true;
+            }
+            if diesel || self.chamber_rings {
                 if bank.ring_rise > 0.0 {
                     let detune = 1.0 + LOCAL_MODE_DETUNE * spread_of(b, banks, 7, 3);
                     for (mode, &(alpha, _)) in self.chamber[b].iter_mut().zip(CHAMBER_MODES.iter()) {
@@ -2583,6 +2649,8 @@ impl EngineSim {
                 }
                 ring_dpdt += (ring - self.chamber_last[b]) / dt;
                 self.chamber_last[b] = ring;
+            }
+            if diesel {
                 if bank.needle > 0 {
                     let share = if bank.needle == 1 { NEEDLE_LIFT_SHARE } else { 1.0 };
                     self.needle_impact[b].trigger(NEEDLE_PA_AT_1M * mech * share * head_share);
@@ -2646,7 +2714,8 @@ impl EngineSim {
             }
         } else if mech > 0.0 {
             self.dpdt_smooth += self.dpdt_smooth_c * (dpdt_sum - self.dpdt_smooth);
-            let drive = (self.dpdt_smooth / 1e9) * STRUCTURE_PA_PER_GPA_S * mech;
+            // A knock's ring, whose pitch is far above the burn's, at its own.
+            let drive = ((self.dpdt_smooth + ring_dpdt) / 1e9) * STRUCTURE_PA_PER_GPA_S * mech;
             for mode in self.structure.iter_mut() {
                 let x = mode.process(drive) * 0.25;
                 if split { emit(&mut self.surface_pa, &self.block_route, x) } else { direct_pa += x }
@@ -2670,6 +2739,43 @@ impl EngineSim {
         direct_pa = self.structure_lp2;
 
         self.torque_last = torque_sum;
+
+        // --- The ECU's torque limit: on a blown engine, the boost its bypass valve holds lowered wherever the
+        // engine would make more than the limit ---
+        let limit = self.spec.spec.torque_limit;
+        if limit > 0.0 && self.plenum.blower().is_some() {
+            let brake = torque_sum - self.friction_torque();
+            self.torque_sensed += (1.0 - math::exp(-dt / TORQUE_SENSE_TAU)) * (brake - self.torque_sensed);
+            let target = math::max(self.spec.spec.boost_target, 0.05e5);
+            if !self.boost_ceiling.is_finite() {
+                self.boost_ceiling = target;
+            }
+            // A blown engine's torque goes about as its manifold's absolute pressure, so the pressure that makes
+            // the limit is the manifold's scaled by the limit over the torque: the ceiling follows that. While
+            // the spark has been cut lately, a launch control's, a limiter's or a traction control's, the torque
+            // it feels is low for what the boost would make once every cycle fires again, so it reckons that
+            // from the torque for each pascal as the engine last fired cleanly.
+            let manifold = self.plenum.pressure();
+            self.since_cut = if limiter_cut { 0.0 } else { self.since_cut + dt };
+            let clean = self.since_cut > TORQUE_CLEAN * TORQUE_SENSE_TAU;
+            if self.torque_sensed > 1.0 && manifold > 0.5 * gas::P_AMB {
+                // Firing cleanly, it is what it is; cut, it is at least that, the torque being at least what it
+                // feels, as the engine climbs into its torque band before the cut is out of what it feels.
+                let ratio = self.torque_sensed / manifold;
+                if clean || ratio > self.torque_per_pa {
+                    self.torque_per_pa = ratio;
+                }
+            }
+            if self.torque_per_pa > 0.0 {
+                let wanted = clamp(limit / self.torque_per_pa - gas::P_AMB, 0.0, target);
+                self.boost_ceiling += (1.0 - math::exp(-dt / TORQUE_LIMIT_TAU)) * (wanted - self.boost_ceiling);
+            }
+            let ceiling = if self.boost_ceiling < target { self.boost_ceiling } else { f64::INFINITY };
+            self.plenum.set_boost_ceiling(ceiling);
+        } else if self.boost_ceiling.is_finite() {
+            self.boost_ceiling = f64::INFINITY;
+            self.plenum.set_boost_ceiling(f64::INFINITY);
+        }
 
         // --- Radiate ---
         let mut pa = [0.0; 2];
@@ -2703,7 +2809,7 @@ impl EngineSim {
             let carried = std::mem::take(&mut self.surface_pa[i]);
             add(&mut pa, self.listener.process(self.surface_path + i, carried));
         }
-        if self.turbo.is_some() || self.plenum.blower().is_some() {
+        if self.turbo.is_some() || self.blower().is_some() {
             add(&mut pa, self.listener.process(self.path_of(Source::Turbo), turbo_pa));
         }
 
@@ -2826,6 +2932,7 @@ impl EngineSim {
             fuel_cut: self.fuel_cut_active && !self.crackle_active,
             afterfires: (self.afterfire.events() - self.afterfires_seen) as u32,
             crackle: self.crackle_active,
+            knock_retard: self.cylinders().iter().map(|c| c.knock_retard).sum::<f64>() / math::max(self.cylinders().len() as f64, 1.0),
             intake_cam_advance: -self.intake_shift,
             exhaust_cam_retard: self.exhaust_shift,
             short_runners: self.on_short_runners,
@@ -2875,12 +2982,15 @@ impl EngineSim {
                     })
                     .collect(),
             }),
-            blower: self.plenum.blower().map(|b| BlowerSnapshot {
+            blower: self.blower().map(|b| BlowerSnapshot {
+                kind: b.kind(),
                 manifold: self.plenum.pressure() - gas::P_AMB,
-                impeller_rpm: b.impeller_rpm(),
+                rotor_rpm: b.rotor_rpm(),
                 rise: b.rise(),
                 power: b.power(),
                 stall: b.stall(),
+                engaged: b.engaged(),
+                bypass: b.bypass_opening(),
             }),
             banks,
         };
@@ -3047,6 +3157,7 @@ impl EngineSim {
         let bore = throttle_dia_of(&self.spec.spec);
         let throat_noise = self.spec.spec.throat_noise;
         let (charge_p, charge_t) = (self.charge_p, self.charge_t);
+        let intake_t = intake_air_temp(&self.spec.spec);
         let charge_volume = self.turbo.as_ref().map(|t| t.throttle_body_volume());
         let plenum = Disjoint::new(std::slice::from_mut(&mut self.plenum));
         let plenum_out = Disjoint::new(std::slice::from_mut(&mut self.plenum_out.0));
@@ -3207,7 +3318,7 @@ impl EngineSim {
                         for (k, p) in p_up.iter_mut().enumerate().take(inlet_count) {
                             *p = inlets.get(k).upstream_pressure();
                         }
-                        plenum.step(dt, &p_up[..inlet_count], gas::T_AMB, None, runners)
+                        plenum.step(dt, &p_up[..inlet_count], intake_t, None, runners)
                     } else {
                         plenum.step(dt, &[charge_p], charge_t, charge_volume, runners)
                     };

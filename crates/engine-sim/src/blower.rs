@@ -1,4 +1,5 @@
-//! A geared centrifugal blower: an impeller turned by the crank through a fixed gear, behind the throttle,
+//! A geared blower, of either kind (see `displacement_blower` for the positive-displacement ones); and the
+//! centrifugal blower: an impeller turned by the crank through a fixed gear, behind the throttle,
 //! blowing into the intake, as a radial's sits in its rear case between the carburettor and the diffuser
 //! that feeds every cylinder's intake pipe.
 //!
@@ -18,10 +19,12 @@
 //! down through it.
 
 use crate::compressor::{ETA_COMPRESSOR, MIN_SPEED_FRACTION, Wheel, WheelSize};
+use crate::displacement_blower::{DisplacementBlower, Side, between, bypass_opening};
 use crate::dsp::Noise;
 use crate::math::{self, PI, clamp};
 use crate::radiation::FarField;
-use crate::spec::{EngineSpec, charges_per_two_turns, displacement, gas, gas_enthalpy};
+use crate::valve::orifice_mass_flow;
+use crate::spec::{BlowerKind, EngineSpec, charges_per_two_turns, displacement, gas, gas_enthalpy};
 
 const GAMMA_AIR: f64 = gas::GAMMA_AIR;
 const CP_AIR: f64 = GAMMA_AIR * gas::R / (GAMMA_AIR - 1.0);
@@ -65,8 +68,7 @@ pub const EYE_VOLUME_RATIO: f64 = 0.1;
 /// Vanes on the impeller: the order of its blade-pass tone, in its own turns.
 const IMPELLER_BLADES: f64 = 12.0;
 /// The impeller's tones, in its own orders, and their levels relative to the blade-pass tone.
-const WHINE_ORDERS: [(f64, f64); 4] =
-    [(1.0, 0.15), (2.0, 0.08), (IMPELLER_BLADES, 1.0), (2.0 * IMPELLER_BLADES, 0.3)];
+const WHINE_ORDERS: [(f64, f64); 4] = [(1.0, 0.15), (2.0, 0.08), (IMPELLER_BLADES, 1.0), (2.0 * IMPELLER_BLADES, 0.3)];
 /// How deeply the vanes modulate the air drawn at full speed: the blade-pass tone's share of the flow.
 /// It goes as the square of the speed.
 const WHINE_DEPTH: f64 = 0.005;
@@ -95,7 +97,7 @@ pub struct BlowerSize {
 /// The blower `spec` has, or `None`: its impeller at `blower_dia`, or sized for the boost target at the rev
 /// limit, and its eye for the engine's airflow there.
 pub fn blower_size(spec: &EngineSpec) -> Option<BlowerSize> {
-    if !(spec.blower_ratio > 0.0) {
+    if !(spec.blower_ratio > 0.0) || spec.blower_kind != BlowerKind::Centrifugal {
         return None;
     }
     let ratio = spec.blower_ratio;
@@ -142,11 +144,281 @@ pub struct BlowerStep {
     /// Flow from the eye into the diffuser, kg/s, and its temperature, K: or back the other way.
     pub flow: f64,
     pub t_out: f64,
+    /// Flow back from the diffuser to the eye round the blower, through a bypass valve, kg/s.
+    pub bypass: f64,
     /// Power taken from the crank, W.
     pub power: f64,
 }
 
+/// A geared blower's impeller or rotors.
+pub enum BlowerUnit {
+    Centrifugal(Centrifugal),
+    Displacement(DisplacementBlower),
+}
+
+/// A bypass valve round the blower, from what it blows into back to what it draws from: wide enough that
+/// the blower's flow at full speed from the atmosphere passes through it with a drop of `BYPASS_DROP`, Pa;
+/// and how long it takes to move, s.
+const BYPASS_DROP: f64 = 5e3;
+const BYPASS_TAU: f64 = 0.05;
+
+/// On an engine with turbos too, the bypass valve holds the boost on the target, opening in proportion to how
+/// far over it the boost is, over this share of it, with a trim that brings the mean onto it, taking
+/// `BOOST_TRIM_TAU` s.
+const BOOST_BAND_SHARE: f64 = 0.6;
+const BOOST_TRIM_TAU: f64 = 1.0;
+/// The boost the controller feels, smoothed over this long, s: the mean boost, not the pulses of each
+/// cylinder's intake stroke on it, as a boost sensor's reading is filtered.
+const BOOST_SENSE_TAU: f64 = 0.02;
+/// With turbos too, the bypass valve aims this share below the boost target, so it spills the blower's air
+/// before the turbos' wastegates open, as a twincharger's does: the turbos make the boost once they can, and
+/// the crank stops paying for it.
+const TWINCHARGED_SETPOINT: f64 = 0.9;
+
+/// The clutch lets the blower go this far above its speed, rev/min, and takes it back this far below, so it
+/// does not chatter on and off about it; and the time the rotors take to come up to speed or run down, s.
+const CLUTCH_HYSTERESIS: f64 = 300.0;
+const CLUTCH_TAU: f64 = 0.15;
+
+/// A geared blower of either kind, and what every blower has round it: its bypass valve, and its clutch.
+///
+/// The bypass valve opens as far as the most any of these asks:
+/// - a positive-displacement blower's manifold vacuum, as the throttle closes (`bypass_opening`);
+/// - its boost control, holding the boost the engine feels at `boostTarget`: with `blowerBoostControl`,
+///   as an ECU-driven valve does, the blower making all it can below the target and the valve spilling the
+///   rest above; and always on an engine with turbos too, so the blower fills in what the turbos do not yet
+///   make and stands aside once they do;
+/// - its clutch let go, above `blowerClutchRpm`, the rotors run down and the air going round them.
 pub struct Blower {
+    pub unit: BlowerUnit,
+    bypass_area: f64,
+    boost_target: f64,
+    clutch_rpm: f64,
+    boost_control: bool,
+    boost_ceiling: f64,
+    twincharged: bool,
+    engaged: bool,
+    spin: f64,
+    trim: f64,
+    sensed: f64,
+    bypass: f64,
+    last: BlowerStep,
+}
+
+impl Blower {
+    /// The blower `spec` has, of its kind, or `None`.
+    pub fn new(spec: &EngineSpec, sample_rate: f64) -> Option<Blower> {
+        let unit = match spec.blower_kind {
+            BlowerKind::Centrifugal => BlowerUnit::Centrifugal(Centrifugal::new(spec, sample_rate)?),
+            _ => BlowerUnit::Displacement(DisplacementBlower::new(spec, sample_rate)?),
+        };
+        let mut b = Blower {
+            unit,
+            bypass_area: 0.0,
+            boost_target: 0.0,
+            clutch_rpm: 0.0,
+            boost_control: false,
+            boost_ceiling: f64::INFINITY,
+            twincharged: false,
+            engaged: true,
+            spin: 1.0,
+            trim: 0.0,
+            sensed: gas::P_AMB,
+            bypass: 0.0,
+            last: BlowerStep { flow: 0.0, t_out: gas::T_AMB, bypass: 0.0, power: 0.0 },
+        };
+        b.set_controls(spec);
+        Some(b)
+    }
+
+    fn set_controls(&mut self, spec: &EngineSpec) {
+        let flow = match &self.unit {
+            BlowerUnit::Centrifugal(c) => c.size.choke_flow,
+            BlowerUnit::Displacement(d) => d.size.sweep_flow,
+        };
+        let per_area = orifice_mass_flow(1.0, 1.0, gas::P_AMB, gas::T_AMB, gas::P_AMB - BYPASS_DROP, GAMMA_AIR);
+        self.bypass_area = flow / math::max(per_area, 1e-9);
+        self.boost_target = math::max(spec.boost_target, 0.05e5);
+        self.clutch_rpm = math::max(spec.blower_clutch_rpm, 0.0);
+        self.boost_control = spec.blower_boost_control;
+    }
+
+    pub fn kind(&self) -> BlowerKind {
+        match &self.unit {
+            BlowerUnit::Centrifugal(_) => BlowerKind::Centrifugal,
+            BlowerUnit::Displacement(b) => b.size.kind,
+        }
+    }
+
+    /// Resize for `spec`, which has a blower of this kind.
+    pub fn configure(&mut self, spec: &EngineSpec) {
+        match &mut self.unit {
+            BlowerUnit::Centrifugal(b) => b.configure(spec),
+            BlowerUnit::Displacement(b) => b.configure(spec),
+        }
+        self.set_controls(spec);
+    }
+
+    /// The most boost, gauge, Pa, an ECU limiting the engine's torque lets the bypass valve hold, below its
+    /// target: infinite for no limit.
+    pub fn set_boost_ceiling(&mut self, ceiling: f64) {
+        self.boost_ceiling = ceiling;
+    }
+
+    /// Whether the engine has turbos too, so the bypass valve holds the boost.
+    pub fn set_twincharged(&mut self, on: bool) {
+        self.twincharged = on;
+    }
+
+    /// Whether its clutch has it turning with the crank.
+    pub fn engaged(&self) -> bool {
+        self.engaged
+    }
+
+    /// How far its bypass valve is open, 0..1.
+    pub fn bypass_opening(&self) -> f64 {
+        self.bypass
+    }
+
+    /// The boost its controller feels, absolute, Pa: the manifold's, smoothed.
+    pub fn sensed_boost(&self) -> f64 {
+        self.sensed
+    }
+
+    /// Advance by `dt` with the crank at `crank_omega`, rad/s, and the throttle at `opening`, drawing from
+    /// `eye` and blowing into `out`, the boost the engine feels `manifold`, absolute, Pa: the flow through it,
+    /// and back through its bypass valve.
+    pub fn advance(&mut self, dt: f64, crank_omega: f64, opening: f64, manifold: f64, eye: Side, out: Side) -> BlowerStep {
+        // The clutch.
+        if self.clutch_rpm > 0.0 {
+            let rpm = crank_omega * 60.0 / (2.0 * PI);
+            if self.engaged && rpm > self.clutch_rpm {
+                self.engaged = false;
+            } else if !self.engaged && rpm < self.clutch_rpm - CLUTCH_HYSTERESIS {
+                self.engaged = true;
+            }
+        } else {
+            self.engaged = true;
+        }
+        let spin_to = if self.engaged { 1.0 } else { 0.0 };
+        self.spin += (1.0 - math::exp(-dt / CLUTCH_TAU)) * (spin_to - self.spin);
+        let turning = math::max(crank_omega, 0.0) * self.spin;
+
+        let step = match &mut self.unit {
+            BlowerUnit::Centrifugal(b) => b.advance(dt, turning, eye.p, eye.t, out.p, out.t),
+            BlowerUnit::Displacement(b) => {
+                let s = b.advance(dt, turning, eye, out);
+                BlowerStep { flow: s.flow, t_out: s.t_out, bypass: 0.0, power: s.power }
+            }
+        };
+
+        // The bypass valve.
+        let vacuum = match self.unit {
+            BlowerUnit::Displacement(_) => bypass_opening(opening),
+            BlowerUnit::Centrifugal(_) => 0.0,
+        };
+        self.sensed += (1.0 - math::exp(-dt / BOOST_SENSE_TAU)) * (manifold - self.sensed);
+        let capped = self.boost_ceiling < self.boost_target;
+        let boost = if self.twincharged || self.boost_control || capped {
+            let target = math::min(self.boost_target, self.boost_ceiling);
+            let setpoint = if self.twincharged { TWINCHARGED_SETPOINT * target } else { target };
+            let error = (self.sensed - gas::P_AMB - setpoint) / (BOOST_BAND_SHARE * self.boost_target);
+            // The trim holds while the valve is pinned shut or wide open the way the error pushes it, so it
+            // does not wind up and overshoot as the boost comes back.
+            let raw = self.trim + error;
+            if !((raw <= 0.0 && error < 0.0) || (raw >= 1.0 && error > 0.0)) {
+                self.trim = clamp(self.trim + (dt / BOOST_TRIM_TAU) * error, 0.0, 1.0);
+            }
+            clamp(self.trim + error, 0.0, 1.0)
+        } else {
+            self.trim = 0.0;
+            0.0
+        };
+        let target = math::max(math::max(vacuum, boost), 1.0 - self.spin);
+        self.bypass += (1.0 - math::exp(-dt / BYPASS_TAU)) * (target - self.bypass);
+        // A butterfly's flow area grows slowly as it leaves its seat, about as the square of its opening.
+        let bypass = between(self.bypass_area * self.bypass * self.bypass, eye, out, dt);
+
+        // Let go, it takes nothing from the crank, and its rotors' inertia is their own.
+        let power = if self.engaged { step.power } else { 0.0 };
+        self.last = BlowerStep { bypass, power, ..step };
+        self.last
+    }
+
+    /// Turns of its impeller or rotors for each of the crank's.
+    pub fn ratio(&self) -> f64 {
+        match &self.unit {
+            BlowerUnit::Centrifugal(b) => b.size.ratio,
+            BlowerUnit::Displacement(b) => b.size.ratio,
+        }
+    }
+
+    /// Its impeller's or rotors' inertia as the crank feels it, geared up, kg*m^2: none with its clutch let
+    /// go.
+    pub fn reflected_inertia(&self) -> f64 {
+        if !self.engaged {
+            return 0.0;
+        }
+        match &self.unit {
+            BlowerUnit::Centrifugal(b) => b.size.reflected_inertia,
+            BlowerUnit::Displacement(b) => b.size.reflected_inertia,
+        }
+    }
+
+    /// The flow it last passed into the plenum, kg/s.
+    pub fn flow(&self) -> f64 {
+        self.last.flow
+    }
+
+    /// Power it last took from the crank, W.
+    pub fn power(&self) -> f64 {
+        self.last.power
+    }
+
+    /// Its impeller's or rotors' speed, rev/min.
+    pub fn rotor_rpm(&self) -> f64 {
+        match &self.unit {
+            BlowerUnit::Centrifugal(b) => b.impeller_rpm(),
+            BlowerUnit::Displacement(b) => b.rotor_rpm(),
+        }
+    }
+
+    /// The pressure rise it makes, Pa.
+    pub fn rise(&self) -> f64 {
+        match &self.unit {
+            BlowerUnit::Centrifugal(b) => b.rise(),
+            BlowerUnit::Displacement(b) => b.rise(),
+        }
+    }
+
+    /// Its rotating stall's amplitude, 0 to 1: none on a positive-displacement blower.
+    pub fn stall(&self) -> f64 {
+        match &self.unit {
+            BlowerUnit::Centrifugal(b) => b.stall(),
+            BlowerUnit::Displacement(_) => 0.0,
+        }
+    }
+
+    /// The frequency of its whine, Hz: an impeller's blade-pass frequency, or the rate a positive-displacement
+    /// blower's pockets open.
+    pub fn tone_hz(&self) -> f64 {
+        match &self.unit {
+            BlowerUnit::Centrifugal(b) => b.blade_pass_hz(),
+            BlowerUnit::Displacement(b) => b.tone_hz(),
+        }
+    }
+
+    /// What it radiates this sample through the intake, Pa at 1 m, `drawn` the flow in through the
+    /// throttle, kg/s.
+    pub fn sound(&mut self, drawn: f64) -> f64 {
+        match &mut self.unit {
+            BlowerUnit::Centrifugal(b) => b.sound(drawn),
+            BlowerUnit::Displacement(b) => b.sound(),
+        }
+    }
+}
+
+pub struct Centrifugal {
     pub size: BlowerSize,
     wheel: Wheel,
     sample_rate: f64,
@@ -160,16 +432,16 @@ pub struct Blower {
     level: f64,
 }
 
-impl Blower {
-    pub fn new(spec: &EngineSpec, sample_rate: f64) -> Option<Blower> {
+impl Centrifugal {
+    pub fn new(spec: &EngineSpec, sample_rate: f64) -> Option<Centrifugal> {
         let size = blower_size(spec)?;
         let c = math::sqrt(GAMMA_AIR * gas::R * gas::T_AMB);
         let radius = math::max(math::sqrt(size.inducer_area / PI), 0.01);
-        Some(Blower {
+        Some(Centrifugal {
             wheel: Wheel::new(wheel_size(&size), 0.0),
             size,
             sample_rate,
-            last: BlowerStep { flow: 0.0, t_out: gas::T_AMB, power: 0.0 },
+            last: BlowerStep { flow: 0.0, t_out: gas::T_AMB, bypass: 0.0, power: 0.0 },
             phase: [0.0; 4],
             stall_lp: [0.0; 2],
             stall_hp: 0.0,
@@ -214,7 +486,7 @@ impl Blower {
         let omega = math::max(wheel.omega, MIN_SPEED_FRACTION * self.size.full_speed);
         let drag = self.size.friction * omega * omega;
         let power = (work + drag) / (1.0 - GEAR_LOSS);
-        self.last = BlowerStep { flow: m, t_out, power };
+        self.last = BlowerStep { flow: m, t_out, bypass: 0.0, power };
         self.last
     }
 

@@ -295,8 +295,8 @@ fn the_r985_sounds_its_firing_and_its_blower() {
     }
     // Its vanes', at the crank's mean speed through the gear.
     let blower = sim.plenum().blower().unwrap();
-    let vanes = blower.blade_pass_hz() / (blower.impeller_rpm() / 60.0);
-    let hz = turn * blower.size.ratio * vanes;
+    let vanes = blower.tone_hz() / (blower.rotor_rpm() / 60.0);
+    let hz = turn * blower.ratio() * vanes;
     let whine = band_energy(&mag, FS, size, hz, 6.0);
     let beside = band_energy(&mag, FS, size, hz * 0.97, 6.0) + band_energy(&mag, FS, size, hz * 1.03, 6.0);
     assert!(whine > beside, "the whine at {hz} Hz: {whine} against {beside} beside it");

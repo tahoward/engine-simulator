@@ -919,23 +919,28 @@ export class InletMesh {
     }));
     const { bore } = l.throttles[0]!;
     const walled = l.balances.length > 0;
-    const plenum = new THREE.Mesh(
-      colourable(
-        plenumGeometry(
-          size,
-          l.plenum.base,
-          bore,
-          l.throttles.map((t) => t.centre.x - centre.x),
-          openings,
-          l.plenum.taper,
-          walled ? l.balances.map((b) => ({ z: b.centre.z - centre.z, y: b.centre.y - centre.y, radius: b.radius })) : null,
+    // A Roots blower's or a twin-screw's housing is the plenum, so none is drawn apart from it.
+    this.plenum = [];
+    if (l.rotors) this.buildRotorCase(l.rotors, centre, size);
+    else {
+      const plenum = new THREE.Mesh(
+        colourable(
+          plenumGeometry(
+            size,
+            l.plenum.base,
+            bore,
+            l.throttles.map((t) => t.centre.x - centre.x),
+            openings,
+            l.plenum.taper,
+            walled ? l.balances.map((b) => ({ z: b.centre.z - centre.z, y: b.centre.y - centre.y, radius: b.radius })) : null,
+          ),
         ),
-      ),
-      this.pipeMetal,
-    );
-    plenum.position.copy(centre);
-    this.group.add(plenum);
-    this.plenum = [plenum];
+        this.pipeMetal,
+      );
+      plenum.position.copy(centre);
+      this.group.add(plenum);
+      this.plenum.push(plenum);
+    }
     // The boss on its front face each throttle body bolts to, cast with it, standing a little proud.
     const front = centre.z - size.z / 2;
     // A ring round the bore, its inside the bore's own wall, so the throttle body opens into the plenum.
@@ -971,6 +976,130 @@ export class InletMesh {
     // Each throttle body: a cast barrel with a flange each end, a shaft across, and the butterfly on it.
     // A diesel has none.
     for (const t of l.throttles) if (t.length > 0) this.buildThrottle(t);
+  }
+
+  /**
+   * A Roots blower's or a twin-screw's casting in the plenum's place, as an LT4's is: the housing the
+   * plenum's length, which the runners leave, its sides running up into the rotor case with the two rotors'
+   * bores side by side inside, its end plates on, the back one bolted. Out of the front one,
+   * on one rotor's axis, the nose the drive shaft runs out of to its ribbed pulley, the other rotor geared
+   * to it, and beside it, over the other rotor, the throttle body. A Roots blower's case is cast with ribs round it; a twin-screw's is
+   * smooth and taller. The casting takes the plenum's colour, and its pulley and bolts are bright steel.
+   */
+  private buildRotorCase(rc: NonNullable<InletLayout['rotors']>, centre: THREE.Vector3, size: THREE.Vector3): void {
+    const { halfWidth: halfW, halfHeight: halfH, axisY: axis, front, back } = rc;
+    const screw = rc.kind === 'screw';
+    const length = back - front;
+    const middle = (front + back) / 2;
+    const plenumFront = centre.z - size.z / 2;
+    const parts: THREE.BufferGeometry[] = [];
+    /** A section `w` by `h`, its corners rounded by `round`, extruded `depth` along z about `z`, at height `y`. */
+    const slab = (w: number, h: number, round: number, depth: number, y: number, z: number) => {
+      const shape = new THREE.Shape();
+      const [x0, x1, y0, y1] = [-w, w, -h, h];
+      const c = Math.min(round, w, h);
+      shape.moveTo(x0 + c, y0);
+      shape.lineTo(x1 - c, y0);
+      shape.absarc(x1 - c, y0 + c, c, -Math.PI / 2, 0, false);
+      shape.lineTo(x1, y1 - c);
+      shape.absarc(x1 - c, y1 - c, c, 0, Math.PI / 2, false);
+      shape.lineTo(x0 + c, y1);
+      shape.absarc(x0 + c, y1 - c, c, Math.PI / 2, Math.PI, false);
+      shape.lineTo(x0, y0 + c);
+      shape.absarc(x0 + c, y0 + c, c, Math.PI, 1.5 * Math.PI, false);
+      const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 12 });
+      g.translate(centre.x, y, z - depth / 2);
+      parts.push(g);
+    };
+    // The housing, the plenum's length, the runners leaving its flanks or its underside.
+    {
+      const section = new THREE.Shape(rc.housing.map((p) => new THREE.Vector2(p.x - centre.x, p.y)));
+      const depth = back + 0.012 - plenumFront;
+      const g = new THREE.ExtrudeGeometry(section, { depth, bevelEnabled: false, curveSegments: 4 });
+      g.translate(centre.x, 0, plenumFront);
+      parts.push(g);
+    }
+    // The case: round each side, about its bores, with a waist along the top and the bottom between them.
+    slab(halfW, halfH, halfH, length, axis, middle);
+    for (const side of [-1, 1]) {
+      const bore = new THREE.CylinderGeometry(halfH, halfH, length, 40);
+      bore.rotateX(Math.PI / 2);
+      bore.translate(centre.x + side * (halfW - halfH), axis, middle);
+      parts.push(bore);
+    }
+    // A Roots blower's ribs round the case.
+    if (!screw) {
+      const ribs = 5;
+      for (let i = 0; i < ribs; i++) {
+        const z = front + (length * (i + 0.5)) / ribs;
+        slab(halfW + 0.004, halfH + 0.004, halfH + 0.004, 0.008, axis, z);
+      }
+    }
+    // The end plates, standing proud of the case: at the back, and at the front flush with the plenum's
+    // front, the throttle body and the pulley's nose on it.
+    const plate = 0.012;
+    slab(halfW + 0.006, halfH + 0.006, halfH + 0.006, plate, axis, back + plate / 2);
+    slab(halfW + 0.006, halfH + 0.006, halfH + 0.006, plate, axis, front + plate / 2);
+    // The nose out of the front end plate round the drive shaft, tapering to the pulley's bearing.
+    const nose = 0.02;
+    const r0 = rc.pulleyRadius * 0.9;
+    const noseGeometry = new THREE.LatheGeometry(
+      [new THREE.Vector2(0, 0), new THREE.Vector2(r0, 0), new THREE.Vector2(r0 * 0.6, nose), new THREE.Vector2(0, nose)],
+      32,
+    );
+    noseGeometry.rotateX(-Math.PI / 2);
+    noseGeometry.translate(rc.pulley.x, rc.pulley.y, plenumFront);
+    parts.push(noseGeometry);
+    const casting = new THREE.Mesh(
+      colourable(toCreasedNormals(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!, Math.PI / 5)),
+      this.pipeMetal,
+    );
+    for (const g of parts) g.dispose();
+    this.group.add(casting);
+    this.plenum.push(casting);
+
+    // The pulley on the nose: a drum with its belt's ribs, a flange each side, on the shaft's hub.
+    const pulleyR = rc.pulleyRadius - 0.004;
+    const hubR = Math.min(0.012, 0.5 * pulleyR);
+    const width = 0.032;
+    const grooves = 6;
+    const pitch = (width - 0.006) / grooves;
+    const profile: THREE.Vector2[] = [
+      new THREE.Vector2(hubR, 0),
+      new THREE.Vector2(pulleyR + 0.004, 0),
+      new THREE.Vector2(pulleyR + 0.004, 0.003),
+    ];
+    for (let i = 0; i < grooves; i++) {
+      const y = 0.003 + pitch * i;
+      profile.push(new THREE.Vector2(pulleyR, y), new THREE.Vector2(pulleyR - 0.003, y + pitch / 2));
+    }
+    profile.push(
+      new THREE.Vector2(pulleyR, width - 0.003),
+      new THREE.Vector2(pulleyR + 0.004, width - 0.003),
+      new THREE.Vector2(pulleyR + 0.004, width),
+      new THREE.Vector2(hubR, width),
+    );
+    const pulley = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), this.clamp);
+    pulley.rotation.x = -Math.PI / 2;
+    pulley.position.set(rc.pulley.x, rc.pulley.y, plenumFront - nose + 0.002);
+    this.group.add(pulley);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, 0.012, 16), this.clamp);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.set(rc.pulley.x, rc.pulley.y, plenumFront - nose - width - 0.002);
+    this.group.add(hub);
+
+    // The bolts round the end plate.
+    const bolts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 6), this.clamp, 12);
+    const m = new THREE.Matrix4();
+    const turn = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const x = Math.cos(a) * halfH * 0.9 + Math.sign(Math.cos(a)) * (halfW - halfH);
+      const y = Math.sin(a) * halfH * 0.9;
+      m.makeTranslation(centre.x + x, axis + y, back + plate + 0.003).multiply(turn);
+      bolts.setMatrixAt(i, m);
+    }
+    this.group.add(bolts);
   }
 
   /**
